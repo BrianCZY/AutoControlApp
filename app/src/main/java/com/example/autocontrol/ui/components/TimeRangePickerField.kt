@@ -74,8 +74,14 @@ fun TimeRangePickerField(
     }
 }
 
+/**
+ * 单个可点击的时间胶囊。
+ *
+ * 公开而非 private：灰度任务列表需要按任务逐行渲染胶囊，
+ * 复用同一实现才能保证两处外观完全一致。
+ */
 @Composable
-private fun TimePill(
+fun TimePill(
     time: LocalTime,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,

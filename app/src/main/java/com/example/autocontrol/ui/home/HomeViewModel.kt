@@ -8,6 +8,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.autocontrol.AutoControlApplication
 import com.example.autocontrol.data.ControlState
+import com.example.autocontrol.data.GrayscaleTask
 import com.example.autocontrol.data.PermissionManager
 import com.example.autocontrol.data.SettingsRepository
 import com.example.autocontrol.service.GrayscaleAccessibilityService
@@ -58,6 +59,13 @@ class HomeViewModel(
     )
     val openPermissionSettings: SharedFlow<Unit> = _openPermissionSettings.asSharedFlow()
 
+    /** 需要打开某个灰度任务详情页（新建成功后自动跳转） */
+    private val _openTask = MutableSharedFlow<Int>(
+        extraBufferCapacity = 1,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
+    val openTask: SharedFlow<Int> = _openTask.asSharedFlow()
+
     fun toggleShutdown(enabled: Boolean) {
         viewModelScope.launch {
             repository.setShutdownEnabled(enabled)
@@ -88,19 +96,18 @@ class HomeViewModel(
                 return@launch
             }
 
-            // 开关 = 启用该时段策略，而非立刻变灰：仅在时段内才显示，时段外等开始时刻的闹钟
-            val inWindow = GrayscaleSchedule.isInWindow(
-                LocalTime.now(),
-                current.grayscaleStart,
-                current.grayscaleEnd,
-            )
-            if (inWindow) {
+            // 开关 = 启用整套时段策略，而非立刻变灰：仅当此刻命中某个时段才显示
+            if (GrayscaleSchedule.shouldShow(current)) {
                 GrayscaleSchedule.apply(application, current)
                 _toast.tryEmit("已开启屏幕灰度遮罩")
             } else {
                 GrayscaleAccessibilityService.hide(application)
                 OverlayManager.hide(application)
-                _toast.tryEmit("已启用灰度时段，将在 ${GrayscaleSchedule.describe(current)} 内自动变灰")
+                if (current.grayscaleTasks.isEmpty()) {
+                    _toast.tryEmit("已启用灰度，但还没有时段任务，请先新建时段")
+                } else {
+                    _toast.tryEmit("已启用灰度时段，将在 ${GrayscaleSchedule.describe(current)} 内自动变灰")
+                }
             }
             if (!permissionManager.isExactAlarmGranted()) {
                 _toast.tryEmit("定时灰度需先在「设置」页授予“精确闹钟”权限，否则到点不会自动切换")
@@ -123,18 +130,48 @@ class HomeViewModel(
         }
     }
 
-    fun setGrayscaleStart(time: LocalTime) {
+    /**
+     * 新建一条灰度时段任务。
+     *
+     * 新建成功后通过 [openTask] 发出 id，让 UI 直接进入该任务的详情页——
+     * 默认时间只是占位，用户下一步必然要调整时间与星期，跳进去能少点一次。
+     */
+    fun addGrayscaleTask(start: LocalTime = LocalTime.of(22, 0), end: LocalTime = LocalTime.of(7, 0)) {
         viewModelScope.launch {
-            repository.setGrayscaleStart(time)
+            val current = repository.state.first()
+            if (current.grayscaleTasks.size >= GrayscaleTask.MAX_TASKS) {
+                _toast.tryEmit("最多只能添加 ${GrayscaleTask.MAX_TASKS} 个时段")
+                return@launch
+            }
+            val id = repository.addGrayscaleTask(start, end)
+            if (id == null) {
+                _toast.tryEmit("新建时段失败，请重试")
+                return@launch
+            }
             reschedule()
-            // 时段被改动后立即校正：新时段包含此刻则显示，否则收起
+            syncGrayscaleOverlay()
+            _openTask.tryEmit(id)
+        }
+    }
+
+    /** 删除指定时段任务；若正处在它的时段内，遮罩会随之收起 */
+    fun deleteGrayscaleTask(id: Int) {
+        viewModelScope.launch {
+            repository.deleteGrayscaleTask(id)
+            reschedule()
             syncGrayscaleOverlay()
         }
     }
 
-    fun setGrayscaleEnd(time: LocalTime) {
+    /**
+     * 整体更新一条任务（详情页的时间/开关/星期都走这里）。
+     *
+     * 采用「整条替换」而不是分字段更新：详情页本身就是一次完整编辑，
+     * 用户点保存时提交最终态，避免多次写盘导致的中间态闪烁。
+     */
+    fun updateGrayscaleTask(task: GrayscaleTask) {
         viewModelScope.launch {
-            repository.setGrayscaleEnd(time)
+            repository.updateGrayscaleTask(task)
             reschedule()
             syncGrayscaleOverlay()
         }

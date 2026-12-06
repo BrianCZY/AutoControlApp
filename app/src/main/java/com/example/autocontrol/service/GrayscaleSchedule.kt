@@ -3,6 +3,8 @@ package com.example.autocontrol.service
 import android.content.Context
 import android.util.Log
 import com.example.autocontrol.data.ControlState
+import com.example.autocontrol.data.GrayscaleTask
+import java.time.LocalDateTime
 import java.time.LocalTime
 
 /**
@@ -29,11 +31,13 @@ object GrayscaleSchedule {
     private const val TAG = "GrayscaleSchedule"
 
     /**
-     * 判断 [now] 是否落在灰度时段内。
+     * 判断 [now] 是否落在灰度时段内（不含星期与启用态）。
      *
      * - [start] < [end]：同日区间，`start <= now < end`
      * - [start] > [end]：跨午夜区间，`now >= start || now < end`
      * - [start] == [end]：视作覆盖全天
+     *
+     * 需要连同星期、单任务开关一起判定时请用 [GrayscaleTask.isActiveAt]。
      */
     fun isInWindow(now: LocalTime, start: LocalTime, end: LocalTime): Boolean = when {
         start == end -> true
@@ -41,9 +45,18 @@ object GrayscaleSchedule {
         else -> !now.isBefore(start) || now.isBefore(end)
     }
 
-    /** 当前是否应当显示灰罩（开关已启用 + 处于时段内） */
-    fun shouldShow(state: ControlState, now: LocalTime = LocalTime.now()): Boolean =
-        state.grayscaleEnabled && isInWindow(now, state.grayscaleStart, state.grayscaleEnd)
+    /**
+     * 当前是否应当显示灰罩：总开关已启用，且**任一**任务在此刻生效。
+     *
+     * 「生效」包含三层条件（均由 [GrayscaleTask.isActiveAt] 统一判定）：
+     * 任务自身已启用、今天（跨午夜时可能是前一天）在选中的星期里、时间落在时段内。
+     */
+    fun shouldShow(state: ControlState, now: LocalDateTime = LocalDateTime.now()): Boolean =
+        state.grayscaleEnabled && state.grayscaleTasks.any { it.isActiveAt(now) }
+
+    /** 此刻命中的任务（用于状态摘要展示「哪个时段在生效」），可能为空 */
+    fun activeTask(state: ControlState, now: LocalDateTime = LocalDateTime.now()): GrayscaleTask? =
+        state.grayscaleTasks.firstOrNull { it.isActiveAt(now) }
 
     /**
      * 当前遮罩是否真的挂在屏幕上（两条通道任一为真即可）。
@@ -119,10 +132,16 @@ object GrayscaleSchedule {
         GrayscaleAccessibilityService.hide(context)
     }
 
-    /** 供提示文案使用：把时段格式化为 "22:00 ~ 07:00" */
-    fun describe(state: ControlState): String =
+    /** 供提示文案使用：把所有时段拼成 "22:00 ~ 07:00、12:00 ~ 13:00" */
+    fun describe(state: ControlState): String {
+        if (state.grayscaleTasks.isEmpty()) return "未设置时段"
+        return state.grayscaleTasks.joinToString("、") { describe(it) }
+    }
+
+    /** 单条时段的格式化文本 */
+    fun describe(task: GrayscaleTask): String =
         "%02d:%02d ~ %02d:%02d".format(
-            state.grayscaleStart.hour, state.grayscaleStart.minute,
-            state.grayscaleEnd.hour, state.grayscaleEnd.minute,
+            task.start.hour, task.start.minute,
+            task.end.hour, task.end.minute,
         )
 }

@@ -23,8 +23,14 @@ object PrefKeys {
     val ShutdownEnabled = booleanPreferencesKey("shutdown_enabled")
     val ShutdownTime = stringPreferencesKey("shutdown_time") // "HH:mm"
     val GrayscaleEnabled = booleanPreferencesKey("grayscale_enabled")
+
+    /** 灰度时段任务列表，格式见 [SettingsRepository.encodeTasks] */
+    val GrayscaleTasks = stringPreferencesKey("grayscale_tasks")
+
+    // ---- 旧版单时段字段，仅用于迁移，不再写入 ----
     val GrayscaleStart = stringPreferencesKey("grayscale_start") // "HH:mm"
     val GrayscaleEnd = stringPreferencesKey("grayscale_end")
+
     val GrayscaleColor = intPreferencesKey("grayscale_color") // 0xRRGGBB
     val GrayscaleAlpha = intPreferencesKey("grayscale_alpha") // 0..255
     val NetworkEnabled = booleanPreferencesKey("network_enabled")
@@ -48,8 +54,7 @@ class SettingsRepository(private val context: Context) {
             shutdownEnabled = prefs[PrefKeys.ShutdownEnabled] ?: false,
             shutdownTime = prefs[PrefKeys.ShutdownTime]?.toLocalTimeOrNull() ?: LocalTime.of(23, 0),
             grayscaleEnabled = prefs[PrefKeys.GrayscaleEnabled] ?: true,
-            grayscaleStart = prefs[PrefKeys.GrayscaleStart]?.toLocalTimeOrNull() ?: LocalTime.of(22, 0),
-            grayscaleEnd = prefs[PrefKeys.GrayscaleEnd]?.toLocalTimeOrNull() ?: LocalTime.of(7, 0),
+            grayscaleTasks = readTasks(prefs),
             grayscaleColor = prefs[PrefKeys.GrayscaleColor] ?: ControlState.DEFAULT_GRAYSCALE_COLOR,
             grayscaleAlpha = prefs[PrefKeys.GrayscaleAlpha] ?: ControlState.DEFAULT_GRAYSCALE_ALPHA,
             networkEnabled = prefs[PrefKeys.NetworkEnabled] ?: false,
@@ -59,6 +64,22 @@ class SettingsRepository(private val context: Context) {
             hideFromRecents = prefs[PrefKeys.HideFromRecents] ?: true,
         )
     }.stateIn(scope, SharingStarted.Eagerly, ControlState())
+
+    /**
+     * 读取任务列表，并处理「从未写过新 key」的迁移。
+     *
+     * 关键点：用 `contains` 而不是「解析结果为空就回退」来区分「空列表」与「未初始化」。
+     * 用户删光所有任务时存的是空字符串，若按空即回退，会凭空冒出一个默认时段。
+     */
+    private fun readTasks(prefs: Preferences): List<GrayscaleTask> {
+        if (prefs.contains(PrefKeys.GrayscaleTasks)) {
+            return decodeTasks(prefs[PrefKeys.GrayscaleTasks].orEmpty())
+        }
+        // 旧版只有单一 start/end，迁移成一条任务，保留用户原有配置
+        val start = prefs[PrefKeys.GrayscaleStart]?.toLocalTimeOrNull() ?: LocalTime.of(22, 0)
+        val end = prefs[PrefKeys.GrayscaleEnd]?.toLocalTimeOrNull() ?: LocalTime.of(7, 0)
+        return listOf(GrayscaleTask(id = 1, start = start, end = end))
+    }
 
     suspend fun setShutdownEnabled(enabled: Boolean) {
         context.dataStore.edit { it[PrefKeys.ShutdownEnabled] = enabled }
@@ -72,17 +93,51 @@ class SettingsRepository(private val context: Context) {
         context.dataStore.edit { it[PrefKeys.GrayscaleEnabled] = enabled }
     }
 
-    suspend fun setGrayscaleStart(time: LocalTime) {
-        context.dataStore.edit { it[PrefKeys.GrayscaleStart] = time.toHhmm() }
-    }
-
-    suspend fun setGrayscaleEnd(time: LocalTime) {
-        context.dataStore.edit { it[PrefKeys.GrayscaleEnd] = time.toHhmm() }
-    }
-
     /** 灰罩颜色（0xRRGGBB） */
     suspend fun setGrayscaleColor(rgb: Int) {
         context.dataStore.edit { it[PrefKeys.GrayscaleColor] = rgb and 0xFFFFFF }
+    }
+
+    /**
+     * 新建一条时段任务。
+     *
+     * @return 新任务 id；已达上限 [GrayscaleTask.MAX_TASKS] 或写入失败时返回 null。
+     */
+    suspend fun addGrayscaleTask(
+        start: LocalTime,
+        end: LocalTime,
+        days: Int = GrayscaleTask.ALL_DAYS,
+    ): Int? {
+        var createdId: Int? = null
+        context.dataStore.edit { prefs ->
+            val current = readTasks(prefs)
+            if (current.size >= GrayscaleTask.MAX_TASKS) return@edit
+            // 取最小的空闲 id：保持紧凑，且不会与已删除任务留下残留闹钟冲突
+            val id = generateSequence(1) { it + 1 }
+                .first { candidate -> current.none { it.id == candidate } }
+            prefs[PrefKeys.GrayscaleTasks] =
+                encodeTasks(current + GrayscaleTask(id, start, end, enabled = true, days = days))
+            createdId = id
+        }
+        return createdId
+    }
+
+    /** 删除指定任务。id 之后不会复用，避免旧闹钟被「继承」。 */
+    suspend fun deleteGrayscaleTask(id: Int) {
+        context.dataStore.edit { prefs ->
+            val current = readTasks(prefs)
+            prefs[PrefKeys.GrayscaleTasks] = encodeTasks(current.filterNot { it.id == id })
+        }
+    }
+
+    /** 整体替换指定任务（详情页改时间/开关/星期都走这里，一次写完整字段） */
+    suspend fun updateGrayscaleTask(task: GrayscaleTask) {
+        context.dataStore.edit { prefs ->
+            val current = readTasks(prefs)
+            prefs[PrefKeys.GrayscaleTasks] = encodeTasks(
+                current.map { if (it.id == task.id) task else it }
+            )
+        }
     }
 
     /** 灰罩浓度（0..255） */
@@ -119,4 +174,46 @@ class SettingsRepository(private val context: Context) {
         val (h, m) = split(":").map { it.toInt() }
         LocalTime.of(h, m)
     }.getOrNull()
+
+    /**
+     * 任务列表编码：`id,HH:mm,HH:mm,enabled,days` 之间用 `;` 分隔。
+     *
+     * 不引入 JSON 库的理由：结构只有几个原始类型字段，自建格式更轻，
+     * 也避免为这点需求把 gson/kotlinx-serialization 打进包里。
+     * 空列表编码为 `""`（空串），与「key 不存在」由 `contains` 区分。
+     */
+    private fun encodeTasks(tasks: List<GrayscaleTask>): String =
+        tasks.joinToString(";") {
+            "${it.id},${it.start.toHhmm()},${it.end.toHhmm()}," +
+                "${if (it.enabled) 1 else 0},${it.days}"
+        }
+
+    /**
+     * 解析任务列表。任何一条格式异常都单独丢弃，不影响其余条目。
+     *
+     * 兼容两代格式：
+     * - 旧（3 段）：`id,HH:mm,HH:mm` —— 视为已启用、每天生效
+     * - 新（5 段）：`id,HH:mm,HH:mm,enabled,days`
+     */
+    private fun decodeTasks(raw: String): List<GrayscaleTask> {
+        if (raw.isBlank()) return emptyList()
+        return raw.split(";").mapNotNull { entry ->
+            val parts = entry.split(",")
+            if (parts.size < 3) return@mapNotNull null
+            val id = parts[0].toIntOrNull() ?: return@mapNotNull null
+            val start = parts[1].toLocalTimeOrNull() ?: return@mapNotNull null
+            val end = parts[2].toLocalTimeOrNull() ?: return@mapNotNull null
+            // id 必须落在 Scheduler 预留的区间内，否则会算出越界的 requestCode
+            if (id < 1 || id > GrayscaleTask.MAX_TASKS) return@mapNotNull null
+
+            // 缺省值对齐旧版语义：启用 + 每天
+            val enabled = parts.getOrNull(3)?.let { it == "1" } ?: true
+            // days 非法或为 0（一天都没选）时回退成每天，避免任务永远不生效
+            val days = parts.getOrNull(4)?.toIntOrNull()
+                ?.takeIf { it and GrayscaleTask.ALL_DAYS != 0 }
+                ?: GrayscaleTask.ALL_DAYS
+
+            GrayscaleTask(id, start, end, enabled, days and GrayscaleTask.ALL_DAYS)
+        }.distinctBy { it.id }
+    }
 }

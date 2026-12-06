@@ -16,11 +16,19 @@ import com.example.autocontrol.ui.components.BottomTabBar
 import com.example.autocontrol.ui.components.TabItem
 import com.example.autocontrol.ui.home.HomeScreen
 import com.example.autocontrol.ui.settings.SettingsScreen
+import com.example.autocontrol.ui.task.TaskDetailScreen
 import com.example.autocontrol.ui.theme.BgRoot
+import androidx.navigation.NavType
+import androidx.navigation.navArgument
 
 object Routes {
     const val Home = "home"
     const val Settings = "settings"
+
+    /** 灰度任务详情页，携带任务 id */
+    const val TaskDetail = "task/{taskId}"
+
+    fun taskDetail(taskId: Int): String = "task/$taskId"
 }
 
 private val Tabs = listOf(
@@ -72,11 +80,25 @@ fun AppNav(
                             restoreState = true
                         }
                     },
+                    onOpenTaskDetail = { taskId ->
+                        navController.navigate(Routes.taskDetail(taskId))
+                    },
                 )
             }
             composable(Routes.Settings) {
                 SettingsScreen(
                     contentPadding = PaddingValues(bottom = padding.calculateBottomPadding())
+                )
+            }
+            // 详情页是全屏覆盖式的二级页面，不显示底部 Tab
+            composable(
+                route = Routes.TaskDetail,
+                arguments = listOf(navArgument("taskId") { type = NavType.IntType }),
+            ) { entry ->
+                TaskDetailScreen(
+                    taskId = entry.arguments?.getInt("taskId") ?: 0,
+                    contentPadding = PaddingValues(bottom = padding.calculateBottomPadding()),
+                    onBack = { navController.popBackStack() },
                 )
             }
         }
