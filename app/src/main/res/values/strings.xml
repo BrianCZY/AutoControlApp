@@ -48,6 +48,11 @@
     <string name="day_sat_short">六</string>
     <string name="day_sun_short">日</string>
     <string name="action_save">保存</string>
+    <string name="action_continue_edit">继续编辑</string>
+    <string name="task_discard_title">放弃未保存的修改？</string>
+    <string name="task_discard_message">刚才的改动还没有保存，返回后将不会生效。</string>
+    <string name="task_discard_confirm">放弃修改</string>
+    <string name="task_save_blocked_generic">当前内容无法保存</string>
     <string name="action_back">返回</string>
     <string name="task_detail_title">任务详情</string>
     <string name="task_missing">该任务已被删除</string>

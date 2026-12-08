@@ -13,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import java.net.URLDecoder
@@ -54,20 +55,32 @@ class SettingsRepository(private val context: Context) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    val state: StateFlow<ControlState> = context.dataStore.data.map { prefs ->
-        ControlState(
-            shutdownEnabled = prefs[PrefKeys.ShutdownEnabled] ?: false,
-            shutdownTime = prefs[PrefKeys.ShutdownTime]?.toLocalTimeOrNull() ?: LocalTime.of(23, 0),
-            grayscaleTasks = readTasks(prefs),
-            grayscaleColor = prefs[PrefKeys.GrayscaleColor] ?: ControlState.DEFAULT_GRAYSCALE_COLOR,
-            grayscaleAlpha = prefs[PrefKeys.GrayscaleAlpha] ?: ControlState.DEFAULT_GRAYSCALE_ALPHA,
-            networkEnabled = prefs[PrefKeys.NetworkEnabled] ?: false,
-            networkStart = prefs[PrefKeys.NetworkStart]?.toLocalTimeOrNull() ?: LocalTime.of(23, 0),
-            networkEnd = prefs[PrefKeys.NetworkEnd]?.toLocalTimeOrNull() ?: LocalTime.of(7, 0),
-            // 默认隐藏：本应用为后台常驻型，不需要留在最近任务里
-            hideFromRecents = prefs[PrefKeys.HideFromRecents] ?: true,
-        )
-    }.stateIn(scope, SharingStarted.Eagerly, ControlState())
+    val state: StateFlow<ControlState> = context.dataStore.data.map { it.toControlState() }
+        .stateIn(scope, SharingStarted.Eagerly, ControlState())
+
+    /**
+     * 直接读一次磁盘上的最新值，绕过 [state] 的 StateFlow 缓存。
+     *
+     * 为什么需要：写完（`edit` 返回）后紧接着要按新配置重排闹钟，
+     * 而 [state] 是 `stateIn` 出来的，上游收集与下游读之间存在异步窗口，
+     * 此刻 `state.first()` 有可能拿到**写入前**的旧值 —— 表现就是
+     * 「时间已经改了，但闹钟还排在旧时间上」。
+     * DataStore 保证 `edit` 返回后 `data` 的首个值即最新值，直接读它才可靠。
+     */
+    suspend fun readFresh(): ControlState = context.dataStore.data.first().toControlState()
+
+    private fun Preferences.toControlState(): ControlState = ControlState(
+        shutdownEnabled = this[PrefKeys.ShutdownEnabled] ?: false,
+        shutdownTime = this[PrefKeys.ShutdownTime]?.toLocalTimeOrNull() ?: LocalTime.of(23, 0),
+        grayscaleTasks = readTasks(this),
+        grayscaleColor = this[PrefKeys.GrayscaleColor] ?: ControlState.DEFAULT_GRAYSCALE_COLOR,
+        grayscaleAlpha = this[PrefKeys.GrayscaleAlpha] ?: ControlState.DEFAULT_GRAYSCALE_ALPHA,
+        networkEnabled = this[PrefKeys.NetworkEnabled] ?: false,
+        networkStart = this[PrefKeys.NetworkStart]?.toLocalTimeOrNull() ?: LocalTime.of(23, 0),
+        networkEnd = this[PrefKeys.NetworkEnd]?.toLocalTimeOrNull() ?: LocalTime.of(7, 0),
+        // 默认隐藏：本应用为后台常驻型，不需要留在最近任务里
+        hideFromRecents = this[PrefKeys.HideFromRecents] ?: true,
+    )
 
     /**
      * 读取任务列表，并处理「从未写过新 key」的迁移。
@@ -117,6 +130,7 @@ class SettingsRepository(private val context: Context) {
         name: String,
         start: LocalTime,
         end: LocalTime,
+        enabled: Boolean = true,
         days: Int = GrayscaleTask.ALL_DAYS,
     ): Int? {
         var createdId: Int? = null
@@ -132,7 +146,7 @@ class SettingsRepository(private val context: Context) {
                     name = name,
                     start = start,
                     end = end,
-                    enabled = true,
+                    enabled = enabled,
                     days = days,
                 )
             )

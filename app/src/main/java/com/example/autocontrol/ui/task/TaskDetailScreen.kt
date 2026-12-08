@@ -92,10 +92,43 @@ fun TaskDetailScreen(
         viewModel.finished.collect { onBack() }
     }
 
+    // 上限/失败等一次性提示
+    LaunchedEffect(Unit) {
+        viewModel.toast.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+    }
+
+    // 返回时的未保存确认：草稿模式下改动只在内存，直接返回就丢了
+    var confirmDiscard by remember { mutableStateOf(false) }
+    val requestBack: () -> Unit = {
+        if (state.dirty) confirmDiscard = true else onBack()
+    }
+
+    if (confirmDiscard) {
+        AlertDialog(
+            onDismissRequest = { confirmDiscard = false },
+            title = { Text(stringResource(R.string.task_discard_title)) },
+            text = { Text(stringResource(R.string.task_discard_message)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDiscard = false
+                    onBack()
+                }) {
+                    Text(stringResource(R.string.task_discard_confirm), color = StatusRed)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDiscard = false }) {
+                    Text(stringResource(R.string.action_continue_edit))
+                }
+            },
+            containerColor = BgCard,
+        )
+    }
+
     TaskDetailContent(
         state = state,
         contentPadding = contentPadding,
-        onBack = onBack,
+        onBack = requestBack,
         onNameChange = viewModel::setName,
         onStartChange = viewModel::setStart,
         onEndChange = viewModel::setEnd,
@@ -104,7 +137,12 @@ fun TaskDetailScreen(
         onSelectDays = viewModel::selectDays,
         onSave = {
             if (!state.canSave) {
-                Toast.makeText(context, context.getString(R.string.task_save_blocked_no_day), Toast.LENGTH_SHORT).show()
+                val msg = when {
+                    state.daysInvalid -> R.string.task_save_blocked_no_day
+                    state.isNew && state.limitReached -> R.string.grayscale_task_limit_reached
+                    else -> R.string.task_save_blocked_generic
+                }
+                Toast.makeText(context, context.getString(msg), Toast.LENGTH_SHORT).show()
             } else {
                 viewModel.save()
             }
@@ -271,8 +309,10 @@ fun TaskDetailContent(
                 }
             }
 
-            // ---- 删除 ----
-            item { DeleteRow(onClick = { confirmDelete = true }) }
+            // ---- 删除 ----（仅编辑已有任务时出现；新建尚未创建，无意义）
+            if (!state.isNew) {
+                item { DeleteRow(onClick = { confirmDelete = true }) }
+            }
 
             item { Spacer(Modifier.height(8.dp)) }
         }
@@ -536,6 +576,7 @@ private fun SaveButton(enabled: Boolean, onClick: () -> Unit) {
 
 private val PreviewTask = TaskDetailState(
     taskId = 1,
+    name = "夜间护眼",
     start = LocalTime.of(22, 0),
     end = LocalTime.of(7, 0),
     enabled = true,
@@ -581,6 +622,27 @@ private fun TaskDetailPreview_Disabled() {
     AutoControlTheme {
         TaskDetailContent(
             state = PreviewTask.copy(enabled = false, days = GrayscaleTask.WEEKEND),
+        )
+    }
+}
+
+/** 新建模式：没有删除行，标题同样是「任务详情」，保存才会创建 */
+@Preview(
+    name = "任务详情 · 新建",
+    group = "任务详情",
+    showBackground = true,
+    backgroundColor = 0xFF0B1220,
+    device = "spec:width=393dp,height=900dp,dpi=440",
+)
+@Composable
+private fun TaskDetailPreview_New() {
+    AutoControlTheme {
+        TaskDetailContent(
+            state = TaskDetailState(
+                name = "任务 2",
+                isNew = true,
+                loaded = true,
+            ),
         )
     }
 }

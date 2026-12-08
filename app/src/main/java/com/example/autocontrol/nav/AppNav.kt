@@ -24,6 +24,7 @@ import com.example.autocontrol.ui.components.TabItem
 import com.example.autocontrol.ui.home.HomeScreen
 import com.example.autocontrol.ui.settings.SettingsScreen
 import com.example.autocontrol.ui.task.TaskDetailScreen
+import com.example.autocontrol.ui.task.TaskDetailViewModel
 import com.example.autocontrol.ui.theme.BgRoot
 
 object Routes {
@@ -34,6 +35,14 @@ object Routes {
     const val TaskDetail = "task/{taskId}"
 
     fun taskDetail(taskId: Int): String = "task/$taskId"
+
+    /**
+     * 新建任务：复用同一个详情页，taskId 传非正数表示「还没有这条记录」。
+     *
+     * 这样「新建」与「编辑」共用一套 UI 和校验逻辑，只在保存时分支
+     * （新建 → 创建，编辑 → 更新）。若另建一个页面，两边迟早会走偏。
+     */
+    fun newTask(): String = taskDetail(TaskDetailViewModel.NEW_TASK_ID)
 }
 
 /** 二级页面转场时长（毫秒）。260ms 接近系统默认，感知上「快但不突兀」。 */
@@ -95,6 +104,10 @@ fun AppNav(
                     },
                     onOpenTaskDetail = { taskId ->
                         navController.navigate(Routes.taskDetail(taskId))
+                    },
+                    // 新建不写库：只打开一张空白草稿页，保存时才真正创建
+                    onOpenNewTask = {
+                        navController.navigate(Routes.newTask())
                     },
                 )
             }

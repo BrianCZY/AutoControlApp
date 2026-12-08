@@ -90,6 +90,7 @@ fun HomeScreen(
     contentPadding: PaddingValues = PaddingValues(0.dp),
     onGoToSettings: () -> Unit = {},
     onOpenTaskDetail: (Int) -> Unit = {},
+    onOpenNewTask: () -> Unit = {},
 ) {
     val viewModel: HomeViewModel = viewModel(factory = HomeViewModel.factory(LocalAppContext.current))
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -108,11 +109,6 @@ fun HomeScreen(
     // 权限不满足时，授权入口统一在「设置」页，这里只负责把用户带过去
     LaunchedEffect(Unit) {
         viewModel.openPermissionSettings.collect { onGoToSettings() }
-    }
-
-    // 新建任务成功后直接进入其详情页，省去用户再点一次
-    LaunchedEffect(Unit) {
-        viewModel.openTask.collect { taskId -> onOpenTaskDetail(taskId) }
     }
 
     // 每次回到首页都按当前时间校正一次灰罩：
@@ -144,7 +140,7 @@ fun HomeScreen(
         onToggleShutdown = viewModel::toggleShutdown,
         onToggleNetwork = viewModel::toggleNetwork,
         onPickShutdownTime = { pickerTarget = TimePickerTarget.Shutdown(state.shutdownTime) },
-        onAddGrayscaleTask = viewModel::addGrayscaleTask,
+        onAddGrayscaleTask = onOpenNewTask,
         onOpenGrayscaleTask = onOpenTaskDetail,
         onPickNetworkStart = { pickerTarget = TimePickerTarget.NetworkStart(state.networkStart) },
         onPickNetworkEnd = { pickerTarget = TimePickerTarget.NetworkEnd(state.networkEnd) },
@@ -183,6 +179,7 @@ fun HomeContent(
     onToggleShutdown: (Boolean) -> Unit = {},
     onToggleNetwork: (Boolean) -> Unit = {},
     onPickShutdownTime: () -> Unit = {},
+    /** 「+ 新建任务」：只打开草稿页，不落库 */
     onAddGrayscaleTask: () -> Unit = {},
     onOpenGrayscaleTask: (Int) -> Unit = {},
     onPickNetworkStart: () -> Unit = {},

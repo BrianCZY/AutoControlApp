@@ -8,7 +8,6 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.autocontrol.AutoControlApplication
 import com.example.autocontrol.data.ControlState
-import com.example.autocontrol.data.GrayscaleTask
 import com.example.autocontrol.data.PermissionManager
 import com.example.autocontrol.data.SettingsRepository
 import com.example.autocontrol.service.GrayscaleSchedule
@@ -57,13 +56,6 @@ class HomeViewModel(
     )
     val openPermissionSettings: SharedFlow<Unit> = _openPermissionSettings.asSharedFlow()
 
-    /** 需要打开某个灰度任务详情页（新建成功后自动跳转） */
-    private val _openTask = MutableSharedFlow<Int>(
-        extraBufferCapacity = 1,
-        onBufferOverflow = BufferOverflow.DROP_OLDEST,
-    )
-    val openTask: SharedFlow<Int> = _openTask.asSharedFlow()
-
     fun toggleShutdown(enabled: Boolean) {
         viewModelScope.launch {
             repository.setShutdownEnabled(enabled)
@@ -82,74 +74,6 @@ class HomeViewModel(
         viewModelScope.launch {
             repository.setShutdownTime(time)
             reschedule()
-        }
-    }
-
-    /**
-     * 新建一条灰度任务。
-     *
-     * 新建成功后通过 [openTask] 发出 id，让 UI 直接进入该任务的详情页——
-     * 默认时间与名字只是占位，用户下一步必然要改，跳进去能少点一次。
-     */
-    fun addGrayscaleTask(
-        start: LocalTime = GrayscaleTask.DEFAULT_START,
-        end: LocalTime = GrayscaleTask.DEFAULT_END,
-    ) {
-        viewModelScope.launch {
-            val current = repository.state.first()
-            if (current.grayscaleTasks.size >= GrayscaleTask.MAX_TASKS) {
-                _toast.tryEmit("最多只能添加 ${GrayscaleTask.MAX_TASKS} 个任务")
-                return@launch
-            }
-            // 自动起名「任务 N」，取最小的未被占用的序号
-            val id = repository.addGrayscaleTask(
-                name = nextTaskName(current.grayscaleTasks),
-                start = start,
-                end = end,
-            )
-            if (id == null) {
-                _toast.tryEmit("新建任务失败，请重试")
-                return@launch
-            }
-            // 建了任务但没有绘制能力，任务永远不会生效，及时引导授权
-            if (!GrayscaleSchedule.canRender(application)) {
-                _toast.tryEmit("请先在「设置」页授予「显示在其他应用上层」权限，否则任务不会生效")
-                _openPermissionSettings.tryEmit(Unit)
-            }
-            reschedule()
-            syncGrayscaleOverlay()
-            _openTask.tryEmit(id)
-        }
-    }
-
-    /** 生成不与现有任务重名的默认名字 */
-    private fun nextTaskName(tasks: List<GrayscaleTask>): String {
-        val used = tasks.map { it.name }.toSet()
-        var n = 1
-        while (used.contains("任务 $n")) n++
-        return "任务 $n"
-    }
-
-    /** 删除指定任务；若正处在它的时间区间内，遮罩会随之收起 */
-    fun deleteGrayscaleTask(id: Int) {
-        viewModelScope.launch {
-            repository.deleteGrayscaleTask(id)
-            reschedule()
-            syncGrayscaleOverlay()
-        }
-    }
-
-    /**
-     * 整体更新一条任务（详情页的时间/开关/星期都走这里）。
-     *
-     * 采用「整条替换」而不是分字段更新：详情页本身就是一次完整编辑，
-     * 用户点保存时提交最终态，避免多次写盘导致的中间态闪烁。
-     */
-    fun updateGrayscaleTask(task: GrayscaleTask) {
-        viewModelScope.launch {
-            repository.updateGrayscaleTask(task)
-            reschedule()
-            syncGrayscaleOverlay()
         }
     }
 
