@@ -25,6 +25,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
@@ -94,6 +96,7 @@ fun TaskDetailScreen(
         state = state,
         contentPadding = contentPadding,
         onBack = onBack,
+        onNameChange = viewModel::setName,
         onStartChange = viewModel::setStart,
         onEndChange = viewModel::setEnd,
         onEnabledChange = viewModel::setEnabled,
@@ -119,6 +122,7 @@ fun TaskDetailContent(
     state: TaskDetailState,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     onBack: () -> Unit = {},
+    onNameChange: (String) -> Unit = {},
     onStartChange: (LocalTime) -> Unit = {},
     onEndChange: (LocalTime) -> Unit = {},
     onEnabledChange: (Boolean) -> Unit = {},
@@ -130,28 +134,59 @@ fun TaskDetailContent(
     var picking by remember { mutableStateOf<PickTarget?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
 
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxSize()
             .background(BgRoot)
             .padding(contentPadding)
     ) {
+        // 顶部栏固定在页面顶部：无论列表滚到哪里，返回入口都不会消失。
+        // 这是「独立页面」与「内嵌区块」最直观的区别。
+        DetailHeader(onBack = onBack)
+
+        if (state.missing) {
+            Text(
+                text = stringResource(R.string.task_missing),
+                style = MaterialTheme.typography.bodyMedium,
+                color = TextSecondary,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+            )
+            // 任务已被删除：没有可编辑内容，也就不需要保存栏
+            return@Column
+        }
+
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            item { DetailHeader(onBack = onBack) }
 
-            if (state.missing) {
-                item {
-                    Text(
-                        text = stringResource(R.string.task_missing),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = TextSecondary,
+            // ---- 任务名 ----
+            item {
+                SectionCard(title = stringResource(R.string.task_name_section)) {
+                    OutlinedTextField(
+                        value = state.name,
+                        onValueChange = onNameChange,
+                        placeholder = {
+                            Text(
+                                text = stringResource(R.string.task_name_placeholder),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = TextMuted,
+                            )
+                        },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = BrandTeal,
+                            unfocusedBorderColor = Divider,
+                            focusedTextColor = TextPrimary,
+                            unfocusedTextColor = TextPrimary,
+                            cursorColor = BrandTeal,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                return@LazyColumn
             }
 
             // ---- 时间 ----
@@ -242,10 +277,10 @@ fun TaskDetailContent(
             item { Spacer(Modifier.height(8.dp)) }
         }
 
-        // 底部保存栏：固定在屏幕底部，避免长列表里要滚到底才能保存
+        // 保存栏作为 Column 的最后一个子项，而不是悬浮覆盖在列表上方：
+        // 这样长列表滚到底时，最后一项不会被它遮住。
         Box(
             modifier = Modifier
-                .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .background(BgRoot)
                 .padding(horizontal = 20.dp, vertical = 12.dp),

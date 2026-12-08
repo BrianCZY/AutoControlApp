@@ -91,7 +91,7 @@ class GrayscaleAccessibilityService : AccessibilityService() {
          *
          * 供 [AutoControlService] 的监测循环读取，用于「实际状态 vs 期望状态」比对，
          * 从而实现自愈：若灰罩被意外移除（无障碍重连、窗口被系统清掉），
-         * 下一轮监测发现不一致就会重新挂上，不必等下一次时段切换。
+         * 下一轮监测发现不一致就会重新挂上，不必等下一次任务切换。
          */
         @Volatile
         var overlayShowing: Boolean = false
@@ -244,8 +244,8 @@ class GrayscaleAccessibilityService : AccessibilityService() {
             }
         }.onFailure { Log.e(TAG, "无障碍服务初始化失败", it) }
 
-        // 服务被启用/重连时按「开关 + 当前时段」决定是否显示：
-        // 只有在时段内才出灰罩，避免用户一开开关就整屏变灰。
+        // 服务被启用/重连时按「任务的开关 + 当前时间」决定是否显示：
+        // 只有在任务时间区间内才出灰罩，避免一启用就整屏变灰。
         runCatching {
             val state = (application as? AutoControlApplication)
                 ?.settingsRepository?.state?.value

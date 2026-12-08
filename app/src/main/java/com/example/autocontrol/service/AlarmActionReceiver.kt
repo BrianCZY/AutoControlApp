@@ -29,7 +29,7 @@ import kotlinx.coroutines.launch
  * 处理完动作后仍会尝试拉起主服务，但那只是「恢复常驻通知」的锦上添花，不再是前提。
  *
  * ## 为什么灰度不用区分 ON / OFF
- * 闹钟可能延迟数分钟甚至被系统攒批，此时"开始时刻的闹钟"执行时可能已经走出时段。
+ * 闹钟可能延迟数分钟甚至被系统攒批，此时"开始时刻的闹钟"执行时可能已经走出任务的时间区间。
  * 因此一律按「此刻的实际时间」重新判定，而不是盲信 action 语义。
  */
 class AlarmActionReceiver : BroadcastReceiver() {
@@ -71,7 +71,7 @@ class AlarmActionReceiver : BroadcastReceiver() {
                 Log.d(
                     TAG,
                     "灰度闹钟：校正为${if (shown) "显示" else "隐藏"}" +
-                        "（时段=${GrayscaleSchedule.describe(state)}）"
+                        "（任务=${GrayscaleSchedule.describe(state)}）"
                 )
             }
 

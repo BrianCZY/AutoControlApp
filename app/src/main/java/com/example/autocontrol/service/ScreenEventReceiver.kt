@@ -48,7 +48,7 @@ class ScreenEventReceiver : BroadcastReceiver() {
                     Log.d(
                         TAG,
                         "解锁校正：${if (shown) "显示" else "隐藏"}" +
-                            "（时段=${GrayscaleSchedule.describe(state)}）"
+                            "（任务=${GrayscaleSchedule.describe(state)}）"
                     )
                 }
             } catch (e: Exception) {

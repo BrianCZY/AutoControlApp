@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import android.widget.Toast
@@ -75,7 +76,6 @@ import com.example.autocontrol.ui.theme.TextMuted
 import com.example.autocontrol.ui.theme.TextPrimary
 import com.example.autocontrol.ui.theme.TextSecondary
 import kotlinx.coroutines.delay
-import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -126,7 +126,7 @@ fun HomeScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // 每 30 秒刷新一次“当前时间”，用于在卡片上标注是否已进入灰度时段。
+    // 每 30 秒刷新一次“当前时间”，用于在卡片上标注任务是否正在生效。
     // 不依赖它来驱动灰罩（灰罩由闹钟+各入口校正），仅作展示，故刷新频率不必更高。
     // 用 LocalDateTime 而非 LocalTime：星期判定需要日期信息。
     var now by remember { mutableStateOf(LocalDateTime.now()) }
@@ -142,7 +142,6 @@ fun HomeScreen(
         now = now,
         contentPadding = contentPadding,
         onToggleShutdown = viewModel::toggleShutdown,
-        onToggleGrayscale = viewModel::toggleGrayscale,
         onToggleNetwork = viewModel::toggleNetwork,
         onPickShutdownTime = { pickerTarget = TimePickerTarget.Shutdown(state.shutdownTime) },
         onAddGrayscaleTask = viewModel::addGrayscaleTask,
@@ -182,7 +181,6 @@ fun HomeContent(
     now: LocalDateTime,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     onToggleShutdown: (Boolean) -> Unit = {},
-    onToggleGrayscale: (Boolean) -> Unit = {},
     onToggleNetwork: (Boolean) -> Unit = {},
     onPickShutdownTime: () -> Unit = {},
     onAddGrayscaleTask: () -> Unit = {},
@@ -217,7 +215,6 @@ fun HomeContent(
                 GrayscaleCard(
                     state = state,
                     now = now,
-                    onToggle = onToggleGrayscale,
                     onAddTask = onAddGrayscaleTask,
                     onOpenTask = onOpenGrayscaleTask,
                 )
@@ -291,47 +288,31 @@ private fun ShutdownCard(
 }
 
 /**
- * 灰度时段控制卡片。
+ * 灰度任务卡片区。
  *
- * 结构：总开关 + 任务卡片列表 + 「+」新建。
+ * 结构：任务卡片列表 + 「+ 新建任务」。
  *
- * 为什么区分「总开关」和「任务」：
- * 总开关让用户能一键临时全关而不丢失精心配置的时段；
- * 每条任务则有自己的开关、时间与生效星期，点击进入详情页编辑。
+ * 首页只做「一眼看清有哪些任务、各有没开」，编辑一律进详情页：
+ * 卡片上不放开关、不放删除，避免误触，也让信息密度降到最低。
  */
 @Composable
 private fun GrayscaleCard(
     state: ControlState,
     now: LocalDateTime,
-    onToggle: (Boolean) -> Unit,
     onAddTask: () -> Unit,
     onOpenTask: (Int) -> Unit,
 ) {
-    // 此刻命中的任务：用于状态摘要与卡片上的「当前生效」标记
-    val active = GrayscaleSchedule.activeTask(state, now)
     val tasks = state.grayscaleTasks
     val canAdd = tasks.size < GrayscaleTask.MAX_TASKS
+    // 当前有任务正在生效时，用来说明"现在就变灰了"
+    val activeId = GrayscaleSchedule.activeTask(state, now)?.id
 
     ControlCard(
         icon = Icons.Filled.Brightness4,
         title = stringResource(R.string.grayscale_title),
         subtitle = stringResource(R.string.grayscale_subtitle),
     ) {
-        ControlStatusRow(
-            label = stringResource(R.string.grayscale_label),
-            status = when {
-                !state.grayscaleEnabled -> stringResource(R.string.grayscale_summary_off)
-                tasks.isEmpty() -> stringResource(R.string.grayscale_summary_no_task)
-                active != null -> stringResource(
-                    R.string.grayscale_summary_active,
-                    GrayscaleSchedule.describe(active),
-                )
-                else -> stringResource(R.string.grayscale_summary_waiting, tasks.size)
-            },
-            trailing = { TealSwitch(checked = state.grayscaleEnabled, onCheckedChange = onToggle) },
-        )
-
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -351,8 +332,7 @@ private fun GrayscaleCard(
             tasks.forEach { task ->
                 TaskCard(
                     task = task,
-                    isActive = active?.id == task.id,
-                    dimmed = !task.enabled || !state.grayscaleEnabled,
+                    isActive = activeId == task.id,
                     onClick = { onOpenTask(task.id) },
                 )
                 Spacer(Modifier.height(10.dp))
@@ -367,19 +347,18 @@ private fun GrayscaleCard(
 }
 
 /**
- * 单条任务的卡片：整张可点，进入详情页。
+ * 单条任务卡片：只显示**名字、时间、开关状态**三项，整张可点进详情页。
  *
- * 已停用的任务整卡降低不透明度，让「配了但没开」一眼可辨，
- * 而不必点进去才知道。
+ * 起止时间用主字号（用户最常扫的信息），名字在上方作为标题；
+ * 星期等次要信息留在详情页，首页不堆。
  */
 @Composable
 private fun TaskCard(
     task: GrayscaleTask,
     isActive: Boolean,
-    dimmed: Boolean,
     onClick: () -> Unit,
 ) {
-    val contentAlpha = if (dimmed) 0.45f else 1f
+    val alpha = if (task.enabled) 1f else 0.5f
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -387,57 +366,75 @@ private fun TaskCard(
             .background(BgCardElevated)
             .border(
                 width = if (isActive) 1.5.dp else 1.dp,
-                color = if (isActive) BrandTeal.copy(alpha = 0.6f) else Divider,
+                color = if (isActive) BrandTeal.copy(alpha = 0.55f) else Divider,
                 shape = RoundedCornerShape(14.dp),
             )
             .clickable { onClick() }
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
+        // 第一行：任务名 + 开关状态 + 右侧箭头
         Row(verticalAlignment = Alignment.CenterVertically) {
-            // 时间区间：主信息，字号最大
             Text(
-                text = buildTimeRangeText(task),
-                style = MaterialTheme.typography.titleLarge,
-                color = TextPrimary.copy(alpha = contentAlpha),
+                text = task.displayName(),
+                style = MaterialTheme.typography.titleMedium,
+                color = TextPrimary.copy(alpha = alpha),
                 fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            if (isActive) {
-                Box(
-                    modifier = Modifier
-                        .size(7.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(BrandTeal)
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = stringResource(R.string.grayscale_task_active_now),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = BrandTeal,
-                )
-            } else if (!task.enabled) {
-                TagChip(
-                    text = stringResource(R.string.grayscale_task_disabled),
-                    background = Divider,
-                    contentColor = TextMuted,
-                )
-            }
+            Spacer(Modifier.width(8.dp))
+            EnabledBadge(enabled = task.enabled, isActive = isActive)
             Spacer(Modifier.width(4.dp))
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = null,
-                tint = TextMuted.copy(alpha = contentAlpha),
+                tint = TextMuted.copy(alpha = alpha),
                 modifier = Modifier.size(20.dp),
             )
         }
         Spacer(Modifier.height(4.dp))
+        // 第二行：时间区间
         Text(
-            text = daySummary(task),
-            style = MaterialTheme.typography.bodySmall,
-            color = TextMuted.copy(alpha = contentAlpha),
+            text = buildTimeRangeText(task),
+            style = MaterialTheme.typography.bodyMedium,
+            color = TextMuted.copy(alpha = alpha),
         )
     }
 }
+
+/**
+ * 任务的开关状态徽标（只读）。
+ *
+ * 用文字而非开关控件：卡片整体是「进入详情」的按钮，
+ * 里面再嵌一个可点开关会让点击语义变得含糊（点这里是开还是进详情？）。
+ */
+@Composable
+private fun EnabledBadge(enabled: Boolean, isActive: Boolean) {
+    when {
+        !enabled -> TagChip(
+            text = stringResource(R.string.grayscale_task_badge_off),
+            background = Divider,
+            contentColor = TextMuted,
+        )
+        // 已启用且此刻正在生效：额外强调，让用户知道"现在屏幕就该是灰的"
+        isActive -> TagChip(
+            text = stringResource(R.string.grayscale_task_badge_active),
+            background = BgChipGreen,
+            contentColor = BrandTeal,
+        )
+        else -> TagChip(
+            text = stringResource(R.string.grayscale_task_badge_on),
+            background = BgChipGreen,
+            contentColor = BrandTeal,
+        )
+    }
+}
+
+/** 任务名兜底：用户可能把名字清空 */
+@Composable
+private fun GrayscaleTask.displayName(): String =
+    name.ifBlank { stringResource(R.string.grayscale_task_untitled) }
 
 /** "22:00 → 07:00"，跨午夜时补「次日」避免误读 */
 @Composable
@@ -451,36 +448,6 @@ private fun buildTimeRangeText(task: GrayscaleTask): String {
     } else {
         stringResource(R.string.grayscale_time_range_same_day, start, end)
     }
-}
-
-/** 星期摘要：每天 / 工作日 / 周末 / 逐日列举 */
-@Composable
-private fun daySummary(task: GrayscaleTask): String = when {
-    task.isEveryDay -> stringResource(R.string.grayscale_days_everyday)
-    task.days == GrayscaleTask.WEEKDAYS -> stringResource(R.string.grayscale_days_weekdays)
-    task.days == GrayscaleTask.WEEKEND -> stringResource(R.string.grayscale_days_weekend)
-    else -> DayOrder
-        .filter { task.isEnabledOn(it) }
-        // 先 map 成文案再拼接：joinToString 的 transform 不是 inline，
-        // 直接在它内部调 stringResource 会报「@Composable 只能从 @Composable 上下文调用」
-        .map { stringResource(dayLabelRes(it)) }
-        .joinToString("、")
-}
-
-/** 周一..周日的固定展示顺序 */
-private val DayOrder = listOf(
-    DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY,
-    DayOfWeek.THURSDAY, DayOfWeek.FRIDAY, DayOfWeek.SATURDAY, DayOfWeek.SUNDAY,
-)
-
-private fun dayLabelRes(day: DayOfWeek): Int = when (day) {
-    DayOfWeek.MONDAY -> R.string.day_mon
-    DayOfWeek.TUESDAY -> R.string.day_tue
-    DayOfWeek.WEDNESDAY -> R.string.day_wed
-    DayOfWeek.THURSDAY -> R.string.day_thu
-    DayOfWeek.FRIDAY -> R.string.day_fri
-    DayOfWeek.SATURDAY -> R.string.day_sat
-    DayOfWeek.SUNDAY -> R.string.day_sun
 }
 
 /** 「+ 新建任务」：虚线感的次级操作，不与卡片抢视觉重量 */
@@ -674,59 +641,36 @@ private fun List<String>.timeAt(hourIndex: Int, minuteIndex: Int): LocalTime {
     return LocalTime.of(h, m)
 }
 
-
-/**
- * 灰度所需的权限（无障碍服务 / 精确闹钟）统一在「设置」页授权与展示，
- * 首页只保留开关与时段配置；缺权限时开关会置回关闭并把用户带到设置页。
- */
-
 // ======================= Compose 预览 =======================
 //
 // 预览直接渲染无状态的 [HomeContent]，因此不需要 ViewModel / DataStore / 系统权限。
-// 在 Android Studio 中打开本文件，切到 Split / Design 即可看到 4 种状态。
+// 在 Android Studio 中打开本文件，切到 Split / Design 即可看到各状态。
 
-/** 夜间灰度时段（默认配置形态） */
+/** 默认形态：一条 22:00~07:00 的夜间任务 */
 private val PreviewNightState = ControlState()
 
-/** 全部功能开启：布局最长，用于检查提示行换行与整体高度 */
-private fun previewAllEnabledState() = ControlState(
-    shutdownEnabled = true,
-    shutdownTime = LocalTime.of(23, 30),
-    grayscaleEnabled = true,
-    grayscaleTasks = listOf(
-        GrayscaleTask(1, LocalTime.of(22, 0), LocalTime.of(7, 0)),
-        GrayscaleTask(2, LocalTime.of(12, 0), LocalTime.of(13, 30)),
-    ),
-    networkEnabled = true,
-    networkStart = LocalTime.of(23, 0),
-    networkEnd = LocalTime.of(7, 0),
-)
-
-/** 多个时段的形态：用于检查列表变长后的间距与删除按钮对齐 */
+/** 多条任务：检查列表变长后的间距与卡片对齐 */
 private fun previewMultiTaskState() = ControlState(
     grayscaleTasks = listOf(
-        GrayscaleTask(1, LocalTime.of(22, 0), LocalTime.of(7, 0)),
-        GrayscaleTask(2, LocalTime.of(12, 0), LocalTime.of(13, 30)),
-        GrayscaleTask(3, LocalTime.of(18, 0), LocalTime.of(19, 0)),
+        GrayscaleTask(1, "夜间护眼", LocalTime.of(22, 0), LocalTime.of(7, 0)),
+        GrayscaleTask(2, "午休", LocalTime.of(12, 0), LocalTime.of(13, 30)),
+        GrayscaleTask(3, "通勤路上", LocalTime.of(18, 0), LocalTime.of(19, 0), enabled = false),
     ),
 )
 
-/** 没有任何时段：检查空态提示与「新建时段」按钮 */
-private fun previewNoTaskState() = ControlState(
-    grayscaleEnabled = true,
-    grayscaleTasks = emptyList(),
+/** 没有任何任务：检查空态提示与「+ 新建任务」 */
+private fun previewNoTaskState() = ControlState(grayscaleTasks = emptyList())
+
+/** 任务名超长：检查单行省略是否生效 */
+private fun previewLongNameState() = ControlState(
+    grayscaleTasks = listOf(
+        GrayscaleTask(1, "每天晚上的长时间护眼模式任务", LocalTime.of(22, 0), LocalTime.of(7, 0)),
+    ),
 )
 
-/** 全部关闭：三张卡片折叠为「未启用」，检查空状态视觉重量 */
-private fun previewAllDisabledState() = ControlState(
-    shutdownEnabled = false,
-    grayscaleEnabled = false,
-    networkEnabled = false,
-)
-
-/** 最常见的实际使用状态：只开灰度 */
+/** 默认形态：一条夜间任务，此刻正处于其时间区间内 */
 @Preview(
-    name = "首页 · 仅灰度开启",
+    name = "首页 · 夜间任务生效中",
     group = "首页",
     showBackground = true,
     backgroundColor = 0xFF0B1220,
@@ -739,9 +683,9 @@ private fun HomePreview_GrayscaleOnly() {
     }
 }
 
-/** 灰度已启用但当前不在时段内（白天）：摘要应显示「未到时段」 */
+/** 当前不在任何任务的时间区间内（白天）：卡片仍显示「已开启」，只是没生效 */
 @Preview(
-    name = "首页 · 灰度未到时段",
+    name = "首页 · 不在任务时间内",
     group = "首页",
     showBackground = true,
     backgroundColor = 0xFF0B1220,
@@ -754,39 +698,9 @@ private fun HomePreview_GrayscaleWaiting() {
     }
 }
 
-/** 全部开启：卡片全部展开，高度放大以便一屏看全 */
+/** 多条任务（含一条已关闭）：验证列表间距、卡片对齐与状态徽标 */
 @Preview(
-    name = "首页 · 全部开启",
-    group = "首页",
-    showBackground = true,
-    backgroundColor = 0xFF0B1220,
-    device = "spec:width=393dp,height=1200dp,dpi=440",
-)
-@Composable
-private fun HomePreview_AllEnabled() {
-    AutoControlTheme {
-        HomeContent(state = previewAllEnabledState(), now = LocalDateTime.of(2026, 11, 29, 23, 10))
-    }
-}
-
-/** 全部关闭：灰度卡仍展开（时段可编辑），关机与断网折叠，检查空状态视觉重量 */
-@Preview(
-    name = "首页 · 全部关闭",
-    group = "首页",
-    showBackground = true,
-    backgroundColor = 0xFF0B1220,
-    device = "spec:width=393dp,height=950dp,dpi=440",
-)
-@Composable
-private fun HomePreview_AllDisabled() {
-    AutoControlTheme {
-        HomeContent(state = previewAllDisabledState(), now = LocalDateTime.of(2026, 11, 29, 14, 0))
-    }
-}
-
-/** 多个时段并存：验证列表纵向间距、删除按钮与时间胶囊的对齐 */
-@Preview(
-    name = "首页 · 多个时段",
+    name = "首页 · 多个任务",
     group = "首页",
     showBackground = true,
     backgroundColor = 0xFF0B1220,
@@ -799,9 +713,9 @@ private fun HomePreview_MultiTask() {
     }
 }
 
-/** 无时段空态：验证空提示与「新建时段」按钮 */
+/** 无任务空态：验证空提示与「+ 新建任务」按钮 */
 @Preview(
-    name = "首页 · 无时段",
+    name = "首页 · 无任务",
     group = "首页",
     showBackground = true,
     backgroundColor = 0xFF0B1220,
@@ -811,5 +725,20 @@ private fun HomePreview_MultiTask() {
 private fun HomePreview_NoTask() {
     AutoControlTheme {
         HomeContent(state = previewNoTaskState(), now = LocalDateTime.of(2026, 11, 29, 12, 30))
+    }
+}
+
+/** 任务名超长：验证单行省略号，不应撑破卡片 */
+@Preview(
+    name = "首页 · 任务名超长",
+    group = "首页",
+    showBackground = true,
+    backgroundColor = 0xFF0B1220,
+    device = "spec:width=393dp,height=851dp,dpi=440",
+)
+@Composable
+private fun HomePreview_LongName() {
+    AutoControlTheme {
+        HomeContent(state = previewLongNameState(), now = LocalDateTime.of(2026, 11, 29, 23, 10))
     }
 }

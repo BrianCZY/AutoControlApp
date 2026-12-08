@@ -52,19 +52,17 @@ object Scheduler {
         // 「先全清再排」是必要的——任务被删除后，其 id 已不在列表里，
         // 只遍历现存任务无法得知该取消哪些号，残留的闹钟会在错误时间触发。
         cancelAllGrayscaleAlarms(context, am)
-        if (state.grayscaleEnabled) {
-            state.grayscaleTasks.filter { it.enabled }.forEach { task ->
-                scheduleTaskEdge(
-                    context, am, ACTION_GRAYSCALE_ON, task,
-                    requestCode = REQUEST_GRAYSCALE_BASE + task.id * 2,
-                    isEnd = false,
-                )
-                scheduleTaskEdge(
-                    context, am, ACTION_GRAYSCALE_OFF, task,
-                    requestCode = REQUEST_GRAYSCALE_BASE + task.id * 2 + 1,
-                    isEnd = true,
-                )
-            }
+        state.grayscaleTasks.filter { it.enabled }.forEach { task ->
+            scheduleTaskEdge(
+                context, am, ACTION_GRAYSCALE_ON, task,
+                requestCode = REQUEST_GRAYSCALE_BASE + task.id * 2,
+                isEnd = false,
+            )
+            scheduleTaskEdge(
+                context, am, ACTION_GRAYSCALE_OFF, task,
+                requestCode = REQUEST_GRAYSCALE_BASE + task.id * 2 + 1,
+                isEnd = true,
+            )
         }
 
         // 断网

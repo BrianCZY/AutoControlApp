@@ -56,7 +56,7 @@ class ServiceWatchdogReceiver : BroadcastReceiver() {
                         Log.d(
                             TAG,
                             "心跳校正：${if (shown) "显示" else "隐藏"}" +
-                                "（时段=${GrayscaleSchedule.describe(state)}）"
+                                "（任务=${GrayscaleSchedule.describe(state)}）"
                         )
                     }
                 }.onFailure { Log.e(TAG, "心跳校正灰罩失败", it) }

@@ -11,29 +11,28 @@
     <string name="shutdown_time_label">关机时间</string>
     <string name="status_enabled">已启用</string>
 
-    <string name="grayscale_title">时段屏幕变灰</string>
-    <string name="grayscale_subtitle">指定时段内屏幕显示为灰度模式</string>
-    <string name="grayscale_label">启用灰度时段</string>
-    <string name="grayscale_summary_off">已关闭</string>
-    <string name="grayscale_summary_no_task">已开启 · 还没有时段</string>
-    <string name="grayscale_summary_active">%1$s · 生效中</string>
-    <string name="grayscale_summary_waiting">已开启 · %1$d 个时段，当前不在时段内</string>
-    <string name="grayscale_task_active_now">当前生效</string>
-    <string name="grayscale_add_task">新建时段</string>
-    <string name="grayscale_task_limit_reached">已达时段数量上限</string>
-    <string name="grayscale_no_task_hint">还没有时段任务，新建一个后即可在该时段内自动变灰</string>
-    <string name="grayscale_task_delete_title">删除这个时段？</string>
-    <string name="grayscale_task_delete_message">将删除 %1$s ~ %2$s 的灰度时段，删除后该时段不再变灰。</string>
+    <string name="grayscale_title">定时屏幕变灰</string>
+    <string name="grayscale_subtitle">按任务设定的时间自动叠加灰度</string>
+    <string name="grayscale_add_task">新建任务</string>
+    <string name="grayscale_task_limit_reached">已达任务数量上限</string>
+    <string name="grayscale_no_task_hint">还没有任务。新建一个并设定时间与星期，到点就会自动变灰</string>
+    <string name="grayscale_task_delete_title">删除这个任务？</string>
+    <string name="grayscale_task_delete_message">将删除 %1$s ~ %2$s 的灰度任务，删除后该任务不再生效。</string>
     <string name="action_delete">删除</string>
     <string name="grayscale_time_range_label">灰度时间段</string>
     <string name="grayscale_to">至</string>
+    <string name="grayscale_task_badge_on">已开启</string>
+    <string name="grayscale_task_badge_off">已关闭</string>
+    <string name="grayscale_task_badge_active">生效中</string>
+    <string name="grayscale_task_untitled">未命名任务</string>
+    <string name="task_name_section">任务名称</string>
+    <string name="task_name_placeholder">例如：夜间护眼</string>
     <string name="grayscale_time_range_cross_midnight">%1$s → 次日 %2$s</string>
     <string name="grayscale_time_range_same_day">%1$s → %2$s</string>
     <string name="grayscale_time_range_all_day">全天生效</string>
     <string name="grayscale_days_everyday">每天</string>
     <string name="grayscale_days_weekdays">工作日</string>
     <string name="grayscale_days_weekend">周末</string>
-    <string name="grayscale_task_disabled">已停用</string>
     <string name="day_mon">周一</string>
     <string name="day_tue">周二</string>
     <string name="day_wed">周三</string>
@@ -50,25 +49,25 @@
     <string name="day_sun_short">日</string>
     <string name="action_save">保存</string>
     <string name="action_back">返回</string>
-    <string name="task_detail_title">时段任务</string>
-    <string name="task_missing">该时段已被删除</string>
+    <string name="task_detail_title">任务详情</string>
+    <string name="task_missing">该任务已被删除</string>
     <string name="task_time_section">生效时间</string>
     <string name="task_cross_midnight_hint">跨午夜：结束时间属于次日，星期按开始那天计算</string>
     <string name="task_same_day_hint">同一天内生效</string>
     <string name="task_enable_section">任务状态</string>
-    <string name="task_enable_label">启用该时段</string>
+    <string name="task_enable_label">启用该任务</string>
     <string name="task_enable_desc">关闭后此任务不生效，但配置会保留</string>
     <string name="task_days_section">生效星期</string>
-    <string name="task_days_empty_warning">至少选择一天，否则该时段不会生效</string>
+    <string name="task_days_empty_warning">至少选择一天，否则该任务不会生效</string>
     <string name="task_days_quick_everyday">每天</string>
     <string name="task_days_quick_weekdays">工作日</string>
     <string name="task_days_quick_weekend">周末</string>
-    <string name="task_delete">删除这个时段</string>
+    <string name="task_delete">删除这个任务</string>
     <string name="task_save_blocked_no_day">请至少选择一天</string>
-    <string name="grayscale_tip">灰度通过「显示在其他应用上层」权限叠加半透明遮罩实现，授权一次长期有效；若该权限未授予，会退回到无障碍服务通道。锁屏等个别界面可能覆盖不全；想立即关闭可在 App 内关闭开关。</string>
+    <string name="grayscale_tip">灰度通过「显示在其他应用上层」权限叠加半透明遮罩实现，授权一次长期有效；若该权限未授予，会退回到无障碍服务通道。锁屏等个别界面可能覆盖不全；想临时停用，在任务详情页关闭该任务即可。</string>
 
     <string name="network_title">定时断网</string>
-    <string name="network_subtitle">指定时段内自动关闭Wi-Fi和移动数据</string>
+    <string name="network_subtitle">在设定时间内自动关闭 Wi-Fi 和移动数据</string>
     <string name="network_label">启用定时断网</string>
     <string name="network_status_disabled">当前未启用</string>
     <string name="network_time_range_label">断网时间段</string>
@@ -202,6 +201,6 @@
     <string name="overlay_not_granted">灰度未生效：请先在「设置」页授予“显示在其他应用上层”权限（或开启无障碍服务作为备用通道）</string>
 
     <!-- 无障碍服务（灰度遮罩）说明，在系统无障碍设置页展示 -->
-    <string name="accessibility_service_description">用于在指定时段将屏幕显示为灰度模式：通过一层半透明灰罩叠加在最上层，并且不影响你点击、操作屏幕上的其他内容和应用。本服务不收集任何信息。</string>
-    <string name="accessibility_service_summary">时段屏幕变灰（灰罩可穿透点击）</string>
+    <string name="accessibility_service_description">用于按任务设定的时间将屏幕显示为灰度模式：通过一层半透明灰罩叠加在最上层，并且不影响你点击、操作屏幕上的其他内容和应用。本服务不收集任何信息。</string>
+    <string name="accessibility_service_summary">定时屏幕变灰（灰罩可穿透点击）</string>
 </resources>

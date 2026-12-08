@@ -11,9 +11,7 @@ import com.example.autocontrol.data.ControlState
 import com.example.autocontrol.data.GrayscaleTask
 import com.example.autocontrol.data.PermissionManager
 import com.example.autocontrol.data.SettingsRepository
-import com.example.autocontrol.service.GrayscaleAccessibilityService
 import com.example.autocontrol.service.GrayscaleSchedule
-import com.example.autocontrol.service.OverlayManager
 import com.example.autocontrol.service.Scheduler
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -73,49 +71,6 @@ class HomeViewModel(
         }
     }
 
-    fun toggleGrayscale(enabled: Boolean) {
-        viewModelScope.launch {
-            // 两条通道都没有才拦：悬浮窗权限（首选，授权一次长期有效）或无障碍服务
-            if (enabled && !GrayscaleSchedule.canRender(application)) {
-                repository.setGrayscaleEnabled(false)
-                _toast.tryEmit("请先在「设置」页授予「显示在其他应用上层」权限，再开启灰度")
-                _openPermissionSettings.tryEmit(Unit)
-                reschedule()
-                return@launch
-            }
-
-            // 先取当前配置（时段值不受开关影响），用于判断此刻是否处在灰度时段内
-            val current = repository.state.first()
-            repository.setGrayscaleEnabled(enabled)
-
-            if (!enabled) {
-                GrayscaleAccessibilityService.hide(application)
-                OverlayManager.hide(application)
-                _toast.tryEmit("已关闭屏幕灰度遮罩")
-                reschedule()
-                return@launch
-            }
-
-            // 开关 = 启用整套时段策略，而非立刻变灰：仅当此刻命中某个时段才显示
-            if (GrayscaleSchedule.shouldShow(current)) {
-                GrayscaleSchedule.apply(application, current)
-                _toast.tryEmit("已开启屏幕灰度遮罩")
-            } else {
-                GrayscaleAccessibilityService.hide(application)
-                OverlayManager.hide(application)
-                if (current.grayscaleTasks.isEmpty()) {
-                    _toast.tryEmit("已启用灰度，但还没有时段任务，请先新建时段")
-                } else {
-                    _toast.tryEmit("已启用灰度时段，将在 ${GrayscaleSchedule.describe(current)} 内自动变灰")
-                }
-            }
-            if (!permissionManager.isExactAlarmGranted()) {
-                _toast.tryEmit("定时灰度需先在「设置」页授予“精确闹钟”权限，否则到点不会自动切换")
-            }
-            reschedule()
-        }
-    }
-
     fun toggleNetwork(enabled: Boolean) {
         viewModelScope.launch {
             repository.setNetworkEnabled(enabled)
@@ -131,22 +86,35 @@ class HomeViewModel(
     }
 
     /**
-     * 新建一条灰度时段任务。
+     * 新建一条灰度任务。
      *
      * 新建成功后通过 [openTask] 发出 id，让 UI 直接进入该任务的详情页——
-     * 默认时间只是占位，用户下一步必然要调整时间与星期，跳进去能少点一次。
+     * 默认时间与名字只是占位，用户下一步必然要改，跳进去能少点一次。
      */
-    fun addGrayscaleTask(start: LocalTime = LocalTime.of(22, 0), end: LocalTime = LocalTime.of(7, 0)) {
+    fun addGrayscaleTask(
+        start: LocalTime = GrayscaleTask.DEFAULT_START,
+        end: LocalTime = GrayscaleTask.DEFAULT_END,
+    ) {
         viewModelScope.launch {
             val current = repository.state.first()
             if (current.grayscaleTasks.size >= GrayscaleTask.MAX_TASKS) {
-                _toast.tryEmit("最多只能添加 ${GrayscaleTask.MAX_TASKS} 个时段")
+                _toast.tryEmit("最多只能添加 ${GrayscaleTask.MAX_TASKS} 个任务")
                 return@launch
             }
-            val id = repository.addGrayscaleTask(start, end)
+            // 自动起名「任务 N」，取最小的未被占用的序号
+            val id = repository.addGrayscaleTask(
+                name = nextTaskName(current.grayscaleTasks),
+                start = start,
+                end = end,
+            )
             if (id == null) {
-                _toast.tryEmit("新建时段失败，请重试")
+                _toast.tryEmit("新建任务失败，请重试")
                 return@launch
+            }
+            // 建了任务但没有绘制能力，任务永远不会生效，及时引导授权
+            if (!GrayscaleSchedule.canRender(application)) {
+                _toast.tryEmit("请先在「设置」页授予「显示在其他应用上层」权限，否则任务不会生效")
+                _openPermissionSettings.tryEmit(Unit)
             }
             reschedule()
             syncGrayscaleOverlay()
@@ -154,7 +122,15 @@ class HomeViewModel(
         }
     }
 
-    /** 删除指定时段任务；若正处在它的时段内，遮罩会随之收起 */
+    /** 生成不与现有任务重名的默认名字 */
+    private fun nextTaskName(tasks: List<GrayscaleTask>): String {
+        val used = tasks.map { it.name }.toSet()
+        var n = 1
+        while (used.contains("任务 $n")) n++
+        return "任务 $n"
+    }
+
+    /** 删除指定任务；若正处在它的时间区间内，遮罩会随之收起 */
     fun deleteGrayscaleTask(id: Int) {
         viewModelScope.launch {
             repository.deleteGrayscaleTask(id)
@@ -198,7 +174,7 @@ class HomeViewModel(
 
     /**
      * 按当前时间把灰罩校正到正确状态。
-     * 供「改时段」与「回到前台」等时机调用，避免错过闹钟或改完配置后状态不一致。
+     * 供「改时间」与「回到前台」等时机调用，避免错过闹钟或改完配置后状态不一致。
      */
     suspend fun syncGrayscaleOverlay() {
         GrayscaleSchedule.apply(application, repository.state.first())

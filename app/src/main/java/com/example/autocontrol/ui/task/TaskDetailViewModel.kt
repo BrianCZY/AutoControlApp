@@ -32,6 +32,7 @@ import java.time.LocalTime
  */
 data class TaskDetailState(
     val taskId: Int = 0,
+    val name: String = "",
     val start: LocalTime = LocalTime.of(22, 0),
     val end: LocalTime = LocalTime.of(7, 0),
     val enabled: Boolean = true,
@@ -71,6 +72,7 @@ class TaskDetailViewModel(
             } else {
                 _state.value = TaskDetailState(
                     taskId = task.id,
+                    name = task.name,
                     start = task.start,
                     end = task.end,
                     enabled = task.enabled,
@@ -79,6 +81,11 @@ class TaskDetailViewModel(
                 )
             }
         }
+    }
+
+    fun setName(name: String) {
+        // 限长避免撑爆卡片布局（卡片单行显示，超出会省略号）
+        _state.value = _state.value.copy(name = name.take(MAX_NAME_LENGTH))
     }
 
     fun setStart(time: LocalTime) {
@@ -112,6 +119,7 @@ class TaskDetailViewModel(
             repository.updateGrayscaleTask(
                 GrayscaleTask(
                     id = s.taskId,
+                    name = s.name.trim(),
                     start = s.start,
                     end = s.end,
                     enabled = s.enabled,
@@ -138,6 +146,9 @@ class TaskDetailViewModel(
     }
 
     companion object {
+        /** 任务名长度上限，与卡片单行展示相匹配 */
+        const val MAX_NAME_LENGTH = 24
+
         fun factory(application: Application, taskId: Int): ViewModelProvider.Factory =
             viewModelFactory {
                 initializer {

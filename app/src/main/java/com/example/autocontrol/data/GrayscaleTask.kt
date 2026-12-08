@@ -5,24 +5,27 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 
 /**
- * 一条灰度时段任务。
+ * 一条灰度任务。
  *
- * 为什么需要「任务」这一层：旧版只有一个全局时段（grayscaleStart/grayscaleEnd），
- * 想再加一个「午休也变灰」就必须删掉原有的。改为列表后可以并存多条，
- * 各自独立增删、独立开关、独立选择星期。
+ * 为什么需要「任务」这一层：旧版只有一个全局时段，想再加一个「午休也变灰」
+ * 就必须删掉原有的。改为任务列表后可以并存多条，各自独立增删、独立开关、
+ * 独立选择生效星期，并有自己的名字。
  *
  * @property id 稳定的任务标识。**不可复用**——用于派生 AlarmManager 的 requestCode，
  *              若删除后立刻复用同一个 id，旧闹钟可能被新任务「继承」而提前触发。
+ * @property name 用户可编辑的任务名，如「夜间护眼」「午休」。允许为空，
+ *               展示时由 UI 兜底为「未命名任务」。
  * @property start 起始时间（含）
  * @property end   结束时间（不含）。允许 [start] > [end] 表示跨午夜
  *                （如 22:00 ~ 07:00），这是最常用的形态。
- * @property enabled 该任务自身是否启用。总开关之外的第二层控制，
- *                便于临时停用「午休变灰」而不删除其配置。
+ * @property enabled 该任务是否生效。这是**唯一**的开关——不再有全局总开关，
+ *                避免「总开关关着但任务开着」这种需要用户推理的双轨状态。
  * @property days 生效星期的位掩码，见 [ALL_DAYS] / [bitOf]。
  *                为空（0）表示不生效，UI 上应阻止这种状态被保存。
  */
 data class GrayscaleTask(
     val id: Int,
+    val name: String = "",
     val start: LocalTime,
     val end: LocalTime,
     val enabled: Boolean = true,
@@ -45,7 +48,7 @@ data class GrayscaleTask(
     /**
      * 在指定时刻，本任务是否「正在生效」。
      *
-     * 这是全项目唯一的时段判定入口——判定显示与否、计算下一次闹钟都走它，
+     * 这是全项目唯一的时间判定入口——判定显示与否、计算下一次闹钟都走它，
      * 避免两处各写一套导致「到点不变灰」这类不一致。
      *
      * ### 跨午夜时星期的归属
@@ -97,5 +100,9 @@ data class GrayscaleTask(
 
         /** 周末组合 */
         const val WEEKEND = 0b110_0000
+
+        /** 新建任务时的默认时间：22:00 ~ 07:00（跨午夜，最常见的护眼场景） */
+        val DEFAULT_START: LocalTime = LocalTime.of(22, 0)
+        val DEFAULT_END: LocalTime = LocalTime.of(7, 0)
     }
 }

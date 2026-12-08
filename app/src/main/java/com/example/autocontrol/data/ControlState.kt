@@ -9,11 +9,11 @@ data class ControlState(
     val shutdownEnabled: Boolean = false,
     val shutdownTime: LocalTime = LocalTime.of(23, 0),
     /**
-     * 灰度总开关。关闭时即使存在时段任务也一律不显示遮罩。
-     * 保留这一层是为了让用户能"临时全关"而不必删除精心配置的任务列表。
+     * 灰度任务列表，可多条并存；为空表示没有任何任务。
+     *
+     * 不再有全局总开关：每条任务自己的 [GrayscaleTask.enabled] 就是唯一开关。
+     * 双层开关会让用户在「总开关关掉、任务却显示启用」时反复确认到底哪层生效。
      */
-    val grayscaleEnabled: Boolean = true,
-    /** 灰度时段任务列表，可多条并存；为空表示没有任何时段 */
     val grayscaleTasks: List<GrayscaleTask> = DEFAULT_GRAYSCALE_TASKS,
     /** 灰罩颜色（RGB，不含 alpha）。默认中性灰 #808080 */
     val grayscaleColor: Int = DEFAULT_GRAYSCALE_COLOR,
@@ -34,9 +34,14 @@ data class ControlState(
         const val DEFAULT_GRAYSCALE_COLOR = 0x808080
         const val DEFAULT_GRAYSCALE_ALPHA = 140
 
-        /** 默认时段：22:00 ~ 07:00（跨午夜），与旧版单时段的默认值保持一致 */
+        /** 首条默认任务：夜间护眼 22:00 ~ 07:00（跨午夜） */
         val DEFAULT_GRAYSCALE_TASKS: List<GrayscaleTask> = listOf(
-            GrayscaleTask(id = 1, start = LocalTime.of(22, 0), end = LocalTime.of(7, 0)),
+            GrayscaleTask(
+                id = 1,
+                name = "夜间护眼",
+                start = GrayscaleTask.DEFAULT_START,
+                end = GrayscaleTask.DEFAULT_END,
+            ),
         )
 
         /** 浓度范围为「几乎透明 .. 较实」，两头都不给到 0/255，避免用户调到看不见或全屏挡死 */

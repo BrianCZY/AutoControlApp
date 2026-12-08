@@ -15,6 +15,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import java.net.URLDecoder
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 import java.time.LocalTime
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "auto_control_prefs")
@@ -22,9 +25,11 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(na
 object PrefKeys {
     val ShutdownEnabled = booleanPreferencesKey("shutdown_enabled")
     val ShutdownTime = stringPreferencesKey("shutdown_time") // "HH:mm"
+
+    /** @deprecated 总开关已移除，任务自身的 enabled 即唯一开关。仅为兼容旧数据保留 key。 */
     val GrayscaleEnabled = booleanPreferencesKey("grayscale_enabled")
 
-    /** 灰度时段任务列表，格式见 [SettingsRepository.encodeTasks] */
+    /** 灰度任务列表，格式见 [SettingsRepository.encodeTasks] */
     val GrayscaleTasks = stringPreferencesKey("grayscale_tasks")
 
     // ---- 旧版单时段字段，仅用于迁移，不再写入 ----
@@ -53,7 +58,6 @@ class SettingsRepository(private val context: Context) {
         ControlState(
             shutdownEnabled = prefs[PrefKeys.ShutdownEnabled] ?: false,
             shutdownTime = prefs[PrefKeys.ShutdownTime]?.toLocalTimeOrNull() ?: LocalTime.of(23, 0),
-            grayscaleEnabled = prefs[PrefKeys.GrayscaleEnabled] ?: true,
             grayscaleTasks = readTasks(prefs),
             grayscaleColor = prefs[PrefKeys.GrayscaleColor] ?: ControlState.DEFAULT_GRAYSCALE_COLOR,
             grayscaleAlpha = prefs[PrefKeys.GrayscaleAlpha] ?: ControlState.DEFAULT_GRAYSCALE_ALPHA,
@@ -69,16 +73,26 @@ class SettingsRepository(private val context: Context) {
      * 读取任务列表，并处理「从未写过新 key」的迁移。
      *
      * 关键点：用 `contains` 而不是「解析结果为空就回退」来区分「空列表」与「未初始化」。
-     * 用户删光所有任务时存的是空字符串，若按空即回退，会凭空冒出一个默认时段。
+     * 用户删光所有任务时存的是空字符串，若按空即回退，会凭空冒出一个默认任务。
      */
     private fun readTasks(prefs: Preferences): List<GrayscaleTask> {
         if (prefs.contains(PrefKeys.GrayscaleTasks)) {
             return decodeTasks(prefs[PrefKeys.GrayscaleTasks].orEmpty())
         }
         // 旧版只有单一 start/end，迁移成一条任务，保留用户原有配置
-        val start = prefs[PrefKeys.GrayscaleStart]?.toLocalTimeOrNull() ?: LocalTime.of(22, 0)
-        val end = prefs[PrefKeys.GrayscaleEnd]?.toLocalTimeOrNull() ?: LocalTime.of(7, 0)
-        return listOf(GrayscaleTask(id = 1, start = start, end = end))
+        val start = prefs[PrefKeys.GrayscaleStart]?.toLocalTimeOrNull()
+            ?: GrayscaleTask.DEFAULT_START
+        val end = prefs[PrefKeys.GrayscaleEnd]?.toLocalTimeOrNull()
+            ?: GrayscaleTask.DEFAULT_END
+        return listOf(
+            GrayscaleTask(
+                id = 1,
+                // 迁移数据没有名字，给个可读的默认名而不是让 UI 显示「未命名任务」
+                name = "夜间护眼",
+                start = start,
+                end = end,
+            )
+        )
     }
 
     suspend fun setShutdownEnabled(enabled: Boolean) {
@@ -89,21 +103,18 @@ class SettingsRepository(private val context: Context) {
         context.dataStore.edit { it[PrefKeys.ShutdownTime] = time.toHhmm() }
     }
 
-    suspend fun setGrayscaleEnabled(enabled: Boolean) {
-        context.dataStore.edit { it[PrefKeys.GrayscaleEnabled] = enabled }
-    }
-
     /** 灰罩颜色（0xRRGGBB） */
     suspend fun setGrayscaleColor(rgb: Int) {
         context.dataStore.edit { it[PrefKeys.GrayscaleColor] = rgb and 0xFFFFFF }
     }
 
     /**
-     * 新建一条时段任务。
+     * 新建一条灰度任务。
      *
      * @return 新任务 id；已达上限 [GrayscaleTask.MAX_TASKS] 或写入失败时返回 null。
      */
     suspend fun addGrayscaleTask(
+        name: String,
         start: LocalTime,
         end: LocalTime,
         days: Int = GrayscaleTask.ALL_DAYS,
@@ -115,8 +126,16 @@ class SettingsRepository(private val context: Context) {
             // 取最小的空闲 id：保持紧凑，且不会与已删除任务留下残留闹钟冲突
             val id = generateSequence(1) { it + 1 }
                 .first { candidate -> current.none { it.id == candidate } }
-            prefs[PrefKeys.GrayscaleTasks] =
-                encodeTasks(current + GrayscaleTask(id, start, end, enabled = true, days = days))
+            prefs[PrefKeys.GrayscaleTasks] = encodeTasks(
+                current + GrayscaleTask(
+                    id = id,
+                    name = name,
+                    start = start,
+                    end = end,
+                    enabled = true,
+                    days = days,
+                )
+            )
             createdId = id
         }
         return createdId
@@ -176,24 +195,38 @@ class SettingsRepository(private val context: Context) {
     }.getOrNull()
 
     /**
-     * 任务列表编码：`id,HH:mm,HH:mm,enabled,days` 之间用 `;` 分隔。
+     * 任务列表编码，条目之间用 `;` 分隔，字段用 `,` 分隔：
+     * `id,HH:mm,HH:mm,enabled,days,name`
      *
-     * 不引入 JSON 库的理由：结构只有几个原始类型字段，自建格式更轻，
-     * 也避免为这点需求把 gson/kotlinx-serialization 打进包里。
-     * 空列表编码为 `""`（空串），与「key 不存在」由 `contains` 区分。
+     * ### 为什么名字要 URL-encode
+     * 任务名是用户自由输入的，可能含 `,` 或 `;`（如「工作;学习」「午休,13点」）。
+     * 直接拼进去会把一条记录切成两条，读取时静默丢数据。
+     * `URLEncoder` 把分隔符转义成 %XX，解码后原样还原，是最省事且不会漏的办法。
+     *
+     * 空列表编码为 `""`，与「key 不存在」由 `contains` 区分。
      */
     private fun encodeTasks(tasks: List<GrayscaleTask>): String =
         tasks.joinToString(";") {
             "${it.id},${it.start.toHhmm()},${it.end.toHhmm()}," +
-                "${if (it.enabled) 1 else 0},${it.days}"
+                "${if (it.enabled) 1 else 0},${it.days},${encodeName(it.name)}"
         }
+
+    private fun encodeName(name: String): String =
+        URLEncoder.encode(name, StandardCharsets.UTF_8.name())
+
+    private fun decodeName(raw: String?): String {
+        if (raw.isNullOrEmpty()) return ""
+        return runCatching { URLDecoder.decode(raw, StandardCharsets.UTF_8.name()) }
+            .getOrDefault("")
+    }
 
     /**
      * 解析任务列表。任何一条格式异常都单独丢弃，不影响其余条目。
      *
-     * 兼容两代格式：
-     * - 旧（3 段）：`id,HH:mm,HH:mm` —— 视为已启用、每天生效
-     * - 新（5 段）：`id,HH:mm,HH:mm,enabled,days`
+     * 兼容三代格式：
+     * - 3 段：`id,HH:mm,HH:mm`            —— 最早版本，视为启用 + 每天
+     * - 5 段：`id,HH:mm,HH:mm,enabled,days` —— 上一版本，无名字
+     * - 6 段：追加 `name`（URL-encode）
      */
     private fun decodeTasks(raw: String): List<GrayscaleTask> {
         if (raw.isBlank()) return emptyList()
@@ -213,7 +246,14 @@ class SettingsRepository(private val context: Context) {
                 ?.takeIf { it and GrayscaleTask.ALL_DAYS != 0 }
                 ?: GrayscaleTask.ALL_DAYS
 
-            GrayscaleTask(id, start, end, enabled, days and GrayscaleTask.ALL_DAYS)
+            GrayscaleTask(
+                id = id,
+                name = decodeName(parts.getOrNull(5)),
+                start = start,
+                end = end,
+                enabled = enabled,
+                days = days and GrayscaleTask.ALL_DAYS,
+            )
         }.distinctBy { it.id }
     }
 }

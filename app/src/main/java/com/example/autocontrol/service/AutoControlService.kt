@@ -82,14 +82,14 @@ class AutoControlService : Service() {
     }
 
     /**
-     * 启动灰度时段监测循环。
+     * 启动灰度任务监测循环。
      *
      * 为什么必须有这一步：
      * 只依赖 AlarmManager 的一次性精确闹钟是不够的 ——
      * 闹钟可能因为 Doze、精确闹钟权限、ROM 限制、进程被冻结等原因**不送达或延迟送达**，
-     * 一旦漏掉，灰罩就永远不会在该时段出现（下一轮闹钟要等一整天）。
+     * 一旦漏掉，灰罩就永远不会在该任务时间内出现（下一轮闹钟要等一整天）。
      *
-     * 因此把「时段判定」变成一个常驻的轻量轮询：
+     * 因此把「时间判定」变成一个常驻的轻量轮询：
      * 每 [MONITOR_INTERVAL_MS] 读一次配置，算出当前该不该变灰，再校正灰罩。
      * 这样即便闹钟没来，最多晚一个轮询周期就会自动纠正，且具备自愈能力
      * （无障碍服务重连、灰罩被意外移除，下一轮都会恢复）。
@@ -101,7 +101,7 @@ class AutoControlService : Service() {
     private fun startMonitor() {
         if (monitorJob?.isActive == true) return
         monitorJob = scope.launch {
-            // 配置一变（改时段、改开关、改颜色）就立刻校正，不必等下一个轮询周期
+            // 配置一变（改时间、改开关、改颜色）就立刻校正，不必等下一个轮询周期
             launch {
                 val app = application as? AutoControlApplication ?: return@launch
                 app.settingsRepository.state.collect {
@@ -141,7 +141,7 @@ class AutoControlService : Service() {
             TAG,
             "灰度校正：期望=${if (desired) "显示" else "隐藏"}，" +
                 "实际=${if (actual) "显示" else "隐藏"}" +
-                "（启用=${state.grayscaleEnabled}, 时段=${GrayscaleSchedule.describe(state)}," +
+                "（任务=${GrayscaleSchedule.describe(state)}," +
                 "悬浮窗=${OverlayManager.canDraw(this)}）"
         )
     }
@@ -175,7 +175,7 @@ class AutoControlService : Service() {
         when (action) {
             Scheduler.ACTION_SHUTDOWN -> handleShutdown()
             // 灰度不用 action 区分 on/off：闹钟可能迟到、也可能被跳过，
-            // 到点后按「此刻实际时间」重新判定才正确（例如设备休眠跨过了整个时段）。
+            // 到点后按「此刻实际时间」重新判定才正确（例如设备休眠跨过了整个时间区间）。
             Scheduler.ACTION_GRAYSCALE_ON, Scheduler.ACTION_GRAYSCALE_OFF -> handleGrayscaleAlarm()
             Scheduler.ACTION_NETWORK_OFF -> handleNetwork(false)
             Scheduler.ACTION_NETWORK_ON -> handleNetwork(true)
@@ -224,8 +224,8 @@ class AutoControlService : Service() {
                 .getOrNull()
                 ?.let { state ->
                     Scheduler.rescheduleAll(this@AutoControlService, state)
-                    // 开机/服务重启后按当前时段校正灰罩：
-                    // 若此刻正处于灰度时段（例如设备关机期间跨过了开始时间），应立刻补上灰罩。
+                    // 开机/服务重启后按当前任务校正灰罩：
+                    // 若此刻正处于某个任务的时间区间内（例如设备关机期间跨过了开始时间），应立刻补上灰罩。
                     GrayscaleSchedule.apply(this@AutoControlService, state)
                 }
         }
@@ -243,7 +243,7 @@ class AutoControlService : Service() {
      * 灰度闹钟到点：按当前时间重新判定该显示还是隐藏。
      *
      * 不再直接信任 action 的 on/off 语义 —— 闹钟有可能延迟数分钟甚至被系统攒批延迟，
-     * 此时"开始时刻的闹钟"到点执行时可能已经走出时段，按时间重算才是正确的。
+     * 此时"开始时刻的闹钟"到点执行时可能已经走出时间区间，按时间重算才是正确的。
      */
     private fun handleGrayscaleAlarm() {
         val app = application as? AutoControlApplication ?: return
