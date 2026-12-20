@@ -31,6 +31,7 @@ import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.BatteryFull
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.RocketLaunch
 import androidx.compose.material.icons.outlined.SettingsRemote
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.WarningAmber
@@ -251,6 +252,19 @@ fun SettingsContent(
                         subtitle = stringResource(R.string.perm_battery_subtitle),
                         status = state.batteryStatus,
                         onClick = { onPermissionClick(PermissionTarget.Battery) },
+                    )
+                    Spacer(Modifier.height(1.dp).fillMaxWidth().background(Divider))
+                    // 厂商后台白名单：锁屏几小时后被冻结的根因在这里。
+                    // 系统无 API 查状态，固定显示「去设置」，副标题说明机型与原因。
+                    PermissionRow(
+                        icon = Icons.Outlined.RocketLaunch,
+                        title = stringResource(R.string.perm_autostart_title),
+                        subtitle = stringResource(
+                            R.string.perm_autostart_subtitle,
+                            state.romLabel,
+                        ),
+                        status = state.autoStartStatus,
+                        onClick = { onPermissionClick(PermissionTarget.AutoStart) },
                     )
                     Spacer(Modifier.height(1.dp).fillMaxWidth().background(Divider))
                     PermissionRow(

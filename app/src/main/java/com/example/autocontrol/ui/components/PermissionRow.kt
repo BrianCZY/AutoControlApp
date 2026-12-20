@@ -29,7 +29,12 @@ import com.example.autocontrol.ui.theme.Divider
 import com.example.autocontrol.ui.theme.TextPrimary
 import com.example.autocontrol.ui.theme.TextSecondary
 
-enum class PermissionStatus { NotGranted, Granted }
+/**
+ * [NotGranted] / [Granted]：系统 API 可查询的真实状态。
+ * [Manual]：系统无公开 API 查询（如厂商后台白名单），只能引导用户手动设置，
+ *           按钮提供「去设置」而非「授权」，且不会显示虚假的「已授权」。
+ */
+enum class PermissionStatus { NotGranted, Granted, Manual }
 
 @Composable
 fun PermissionRow(
@@ -75,13 +80,14 @@ fun PermissionButton(
 ) {
     val (label, background, content) = when (status) {
         PermissionStatus.NotGranted -> Triple("授权", BrandTeal, Color(0xFF052E2B))
+        PermissionStatus.Manual -> Triple("去设置", BrandTeal, Color(0xFF052E2B))
         PermissionStatus.Granted -> Triple("已授权", BgButtonDisabled, TextSecondary)
     }
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(50))
             .background(background)
-            .clickable(enabled = status == PermissionStatus.NotGranted) { onClick() }
+            .clickable(enabled = status != PermissionStatus.Granted) { onClick() }
             .padding(horizontal = 22.dp, vertical = 9.dp),
         contentAlignment = Alignment.Center,
     ) {

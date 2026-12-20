@@ -255,6 +255,13 @@ class GrayscaleAccessibilityService : AccessibilityService() {
                 removeOverlay()
             }
         }.onFailure { Log.e(TAG, "恢复灰罩状态失败", it) }
+
+        // 保活锚点：无障碍服务由系统绑定、进程优先级高、被回收后会自动重连。
+        // 借每次连接（首次开启 / 重连）把心跳链重新点火，让保活多一条不依赖前台服务的入口。
+        // 必须兜异常：无障碍服务抛异常可能被系统直接关闭（表现为"每次回 App 都要重开"）。
+        runCatching {
+            ServiceKeeper.anchorKick(this)
+        }.onFailure { Log.e(TAG, "保活锚点点火失败", it) }
     }
 
     /** 系统解绑（用户在设置里关闭、或服务被系统回收）时清理窗口与监听，避免残留 */

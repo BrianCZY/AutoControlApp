@@ -117,12 +117,14 @@
     <string name="perm_battery_title">忽略电池优化</string>
     <string name="perm_battery_subtitle">允许应用在后台持续运行，不被系统休眠</string>
     <string name="perm_battery_subtitle_hidden">已在白名单：应用不再出现在最近任务列表，需从桌面图标进入</string>
+    <string name="perm_autostart_title">加入后台白名单（防冻结）</string>
+    <string name="perm_autostart_subtitle">检测到 %1$s。锁屏几小时后想让定时任务继续跑，必须在此加入白名单；系统无接口查询状态，需手动确认</string>
     <string name="perm_foreground_title">后台运行与自启动</string>
     <string name="perm_foreground_subtitle">在应用信息页开启自启动与后台活动，避免服务被系统清理</string>
-    <string name="perm_accessibility_title">无障碍服务（备用通道，可选）</string>
-    <string name="perm_accessibility_subtitle">仅在未授予悬浮窗权限时作为降级方案。注意：强制停止或覆盖安装后系统会自动关闭它</string>
-    <string name="perm_accessibility_subtitle_off">未开启。正常情况不需要它——授权上面的「显示在其他应用上层」即可实现灰度</string>
-    <string name="perm_accessibility_subtitle_revoked">已被系统关闭（强制停止应用、覆盖安装或省电清理都会触发）。若已授权悬浮窗权限，可忽略此项</string>
+    <string name="perm_accessibility_title">无障碍服务（保活锚点，建议开启）</string>
+    <string name="perm_accessibility_subtitle">由系统绑定、进程优先级高，开启后作为后台保活锚点，让定时任务更难被杀；同时兼作灰度遮罩的备用绘制通道。注意：强制停止或覆盖安装后系统会自动关闭它</string>
+    <string name="perm_accessibility_subtitle_off">未开启。建议打开——它是本应用后台常驻的关键锚点：进程被系统回收后会自动重连，并顺带把心跳链重新拉起</string>
+    <string name="perm_accessibility_subtitle_revoked">已被系统关闭（强制停止应用、覆盖安装或省电清理都会触发）。建议重新打开以恢复保活锚点</string>
     <string name="perm_exact_alarm_title">精确闹钟</string>
     <string name="perm_exact_alarm_subtitle">定时灰度/关机准点触发所需，缺失时可能延迟执行</string>
     <string name="perm_notification_title">通知权限</string>
@@ -142,8 +144,11 @@
     <string name="perm_guide_foreground_title">允许后台运行与自启动</string>
     <string name="perm_guide_foreground_steps">1. 在应用信息页确认「通知」已允许\n2. 进入「耗电管理」，关闭「智能限制后台」\n3. 进入「启动管理」，打开「自启动」与「后台活动」</string>
 
-    <string name="perm_guide_accessibility_title">开启无障碍服务</string>
-    <string name="perm_guide_accessibility_steps">1. 在列表中找到「自动化控制」（可能在「已下载的服务」里）\n2. 点开该项，打开右侧开关\n3. 弹窗中点击「允许」\n4. 若开关开启后自动弹回，回到本页重试一次</string>
+    <string name="perm_guide_autostart_title">加入厂商后台白名单</string>
+    <string name="perm_guide_autostart_steps">已跳转到本机型的后台设置页。请找到「自动化控制 / 定时控制」并打开：\n1. 自启动 / 允许后台运行\n2. 耗电策略设为「无限制 / 允许后台高耗电」\n3. 关闭「睡眠待机 / 深度休眠」\n若跳到了应用详情页，请在其中找「启动管理」「耗电管理」或「后台管理」。系统不提供查询接口，需你手动确认开关已打开。</string>
+
+    <string name="perm_guide_accessibility_title">开启无障碍服务（保活锚点）</string>
+    <string name="perm_guide_accessibility_steps">1. 在列表中找到「自动化控制」（可能在「已下载的服务」里）\n2. 点开该项，打开右侧开关\n3. 弹窗中点击「允许」\n4. 若开关开启后自动弹回，回到本页重试一次\n5. 开启后会作为后台保活锚点：进程被回收时系统自动重连，并重新拉起心跳</string>
 
     <string name="perm_guide_exact_alarm_title">允许精确闹钟</string>
     <string name="perm_guide_exact_alarm_steps">1. 在列表中找到「闹钟和提醒」\n2. 打开「允许设定精确闹钟」\n3. 返回本应用，定时任务即可准点触发</string>

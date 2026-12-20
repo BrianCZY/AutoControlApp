@@ -175,4 +175,22 @@ object ServiceKeeper {
         startService(context)
         scheduleWatchdog(context)
     }
+
+    /**
+     * 无障碍服务连接时调用的「保活锚点」入口。
+     *
+     * 无障碍服务由系统绑定，进程优先级远高于普通后台服务（几乎不会被 LMK 杀），
+     * 且被系统回收后会自动重连。因此每次 onServiceConnected（首次开启 / 重连）
+     * 都借这个高优先级时机把心跳链重新点火：续心跳 + 尝试拉起前台服务。
+     *
+     * 价值：即便前台服务曾被 ROM 拦下、心跳链一度中断，只要无障碍服务连上，
+     * 就能把整条保活链补回来——多一个不依赖前台服务存活的入口。
+     *
+     * 用户主动停用过则跳过，尊重其意图。
+     */
+    fun anchorKick(context: Context) {
+        if (!shouldRun(context)) return
+        Log.d(TAG, "无障碍锚点激活：续心跳并请求拉起服务")
+        ensureRunning(context)
+    }
 }

@@ -10,6 +10,7 @@ import com.example.autocontrol.AutoControlApplication
 import com.example.autocontrol.data.ControlState
 import com.example.autocontrol.data.PermissionManager
 import com.example.autocontrol.data.SettingsRepository
+import com.example.autocontrol.data.VendorWhitelist
 import com.example.autocontrol.service.A11yDiagnostics
 import com.example.autocontrol.service.AutoControlService
 import com.example.autocontrol.service.GrayscaleAccessibilityService
@@ -38,6 +39,10 @@ data class SettingsUiState(
     val notificationStatus: PermissionStatus = PermissionStatus.NotGranted,
     val exactAlarmStatus: PermissionStatus = PermissionStatus.NotGranted,
     val overlayStatus: PermissionStatus = PermissionStatus.NotGranted,
+    /** 厂商后台白名单：无法查询状态，固定为 Manual（仅引导跳转） */
+    val autoStartStatus: PermissionStatus = PermissionStatus.Manual,
+    /** 识别到的 ROM 厂商名，供副标题显示「检测到华为」等 */
+    val romLabel: String = "通用",
     val serviceRunning: Boolean = false,
     /** 服务在当前进程里是否真的活着 */
     val serviceAlive: Boolean = false,
@@ -91,6 +96,8 @@ class SettingsViewModel(
             notificationStatus = if (permissionManager.isNotificationGranted()) PermissionStatus.Granted else PermissionStatus.NotGranted,
             exactAlarmStatus = if (permissionManager.isExactAlarmGranted()) PermissionStatus.Granted else PermissionStatus.NotGranted,
             overlayStatus = if (permissionManager.canDrawOverlays()) PermissionStatus.Granted else PermissionStatus.NotGranted,
+            autoStartStatus = PermissionStatus.Manual,
+            romLabel = VendorWhitelist.label(),
             // 用户意图（是否启用保活）
             serviceRunning = ServiceKeeper.shouldRun(application),
             // 服务进程内的真实存活状态：比 shouldRun 更能反映"到底还在不在跑"
@@ -116,8 +123,14 @@ class SettingsViewModel(
      * 所有权限设置都从设置页发起，首页不再保留任何授权按钮。
      */
     fun onRequest(target: PermissionTarget) {
-        val floatingShown = PermissionGuide.showFloating(application, target)
-        if (!floatingShown && target != PermissionTarget.Overlay) {
+        // AutoStart 与 Overlay 一样：跳系统页不需要浮窗指引也能用，
+        // 没有浮窗权限时不弹拦截提示（否则用户只是想跳个设置页也被拦）
+        val floatingShown = if (target == PermissionTarget.AutoStart) {
+            false // 厂商白名单页步骤因机型而异，统一用下方文字说明，不挂系统级浮窗
+        } else {
+            PermissionGuide.showFloating(application, target)
+        }
+        if (!floatingShown && target != PermissionTarget.Overlay && target != PermissionTarget.AutoStart) {
             _toast.tryEmit("系统页上的浮窗指引需要先授予「悬浮窗」权限，可在本页对应项开启")
         }
         when (target) {
@@ -127,6 +140,7 @@ class SettingsViewModel(
             PermissionTarget.Accessibility -> permissionManager.openAccessibilitySettings()
             PermissionTarget.Notification -> permissionManager.openNotificationSettings()
             PermissionTarget.ExactAlarm -> permissionManager.openExactAlarmSettings()
+            PermissionTarget.AutoStart -> VendorWhitelist.openSettings(application)
         }
     }
 

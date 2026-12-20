@@ -14,6 +14,8 @@ enum class PermissionTarget {
     Accessibility,
     Notification,
     ExactAlarm,
+    /** 厂商后台白名单：无公开 API 查状态，只做跳转引导 */
+    AutoStart,
 }
 
 /**
@@ -38,6 +40,7 @@ object PermissionGuide {
             PermissionTarget.Accessibility -> R.string.perm_guide_accessibility_title
             PermissionTarget.Notification -> R.string.perm_guide_notification_title
             PermissionTarget.ExactAlarm -> R.string.perm_guide_exact_alarm_title
+            PermissionTarget.AutoStart -> R.string.perm_guide_autostart_title
         }
     )
 
@@ -49,6 +52,7 @@ object PermissionGuide {
             PermissionTarget.Accessibility -> R.string.perm_guide_accessibility_steps
             PermissionTarget.Notification -> R.string.perm_guide_notification_steps
             PermissionTarget.ExactAlarm -> R.string.perm_guide_exact_alarm_steps
+            PermissionTarget.AutoStart -> R.string.perm_guide_autostart_steps
         }
     )
 
